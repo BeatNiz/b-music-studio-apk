@@ -56,19 +56,27 @@ final class StudioSettings {
         section(panel,"Biblioteca");
         CheckBox autoplay=option(panel,"Reproducir al seleccionar una canción",playSelection);
         ScrollView scroll=new ScrollView(ui.skin.context);scroll.addView(panel);
-        StudioDialog preview=ui.skin.dialog().lesson(Lesson.SETTINGS).setTitle("Ajustes").setView(scroll).setNegativeButton("Cancelar",(d,i)->restoreTheme())
-            .setPositiveButton("Guardar",(dialog,which)->{
-                boolean useDark=dark.isChecked();
-                ui.prefs.edit().putBoolean(DARK,useDark).putBoolean(KEEP_AWAKE,awake.isChecked())
-                    .putBoolean(PLAY_ON_SELECT,autoplay.isChecked()).putBoolean(SOUNDS,feedback.isChecked()).apply();
-                applySounds(ui.desk.root);
-                applyDisplay();
-            }).create();
+        Runnable save=()->{
+            ui.prefs.edit().putBoolean(DARK,dark.isChecked()).putBoolean(KEEP_AWAKE,awake.isChecked())
+                .putBoolean(PLAY_ON_SELECT,autoplay.isChecked()).putBoolean(SOUNDS,feedback.isChecked()).apply();
+            applySounds(ui.desk.root);
+            applyDisplay();
+        };
+        StudioDialog preview=ui.skin.dialog().lesson(Lesson.SETTINGS).setTitle("Ajustes").setView(scroll)
+            .setNegativeButton("Cancelar",(d,i)->restoreTheme())
+            .setPositiveButton("Guardar",(dialog,which)->save.run()).create();
+        section(panel,"Tutorial");
+        ui.button(panel,"Volver a empezar el tutorial",()->{
+            save.run();
+            preview.dismissWithoutAdvancingGuide();
+            ui.tutorial.restart();
+        });
+        panel.addView(ui.label("Guarda estos ajustes y abre la guía desde el primer paso.",14,ui.skin.muted));
         preview.setOnCancelListener(d->restoreTheme());
         themes.setOnCheckedChangeListener((group,id)->{
             boolean useDark=id==R.id.theme_dark;
             if(useDark==ui.skin.dark)return;
-            preview.dismissForThemePreview();
+            preview.dismissWithoutAdvancingGuide();
             ui.changeTheme(useDark);applyDisplay();
             show(awake.isChecked(),feedback.isChecked(),autoplay.isChecked(),scroll.getScrollY());
         });

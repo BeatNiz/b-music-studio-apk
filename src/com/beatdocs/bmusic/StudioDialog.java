@@ -173,7 +173,7 @@ final class StudioDialog extends Dialog {
         });
         return list;
     }
-    void dismissForThemePreview(){visited=null;dismiss();}
+    void dismissWithoutAdvancingGuide(){visited=null;dismiss();}
     void setMessage(String value){
         spec.message=value;
         if(message!=null)message.setText(value);

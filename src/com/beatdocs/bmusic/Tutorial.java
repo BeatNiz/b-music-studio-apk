@@ -59,6 +59,7 @@ final class Tutorial {
         banner=null;target=null;
         if(active)render();
     }
+    void restart(){start(Lesson.DEMO);}
     private void start(Lesson lesson){
         step=lesson;active=true;
         ui.prefs.edit().putString(POSITION,step.name()).putBoolean(FINISHED,false).apply();
