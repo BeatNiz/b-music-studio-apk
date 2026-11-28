@@ -3,4 +3,5 @@ __pycache__/
 *.jks
 *.keystore
 assets/estudio.wav
-
+/firma-local/
+/respaldos-locales/

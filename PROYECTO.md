@@ -86,7 +86,7 @@ Se compararon en la PC los 441 024 fotogramas de una mezcla estéreo exportada e
 Se comprobó el avance de la canción y el servicio activo al volver desde Inicio. El detector del afinador se contrastó con silencio y tonos sintéticos de 82, 220, 440 y 784 Hz en la PC. La prueba de integración no incluyó una interpretación vocal real ni captura analógica de la salida.
 
 ## Compilación de prueba
-Ejecutar build.ps1 en PowerShell con Python 3, JDK 17 y Android SDK (plataforma 34 y build-tools 34.0.0). La configuración del script usa las instalaciones disponibles en esta PC. El APK en entrega usa firma v1 para Android 4.0.3. Conservar la clave local de prototipo para futuras actualizaciones de prueba. Para distribución pública se requiere una clave de producción distinta.
+Ejecutar build.ps1 en PowerShell con Python 3, JDK 17 y Android SDK (plataforma 34 y build-tools 34.0.0). La configuración del script usa las instalaciones disponibles en esta PC. El APK en entrega usa firma v1 para Android 4.0.3. En esta PC, la compilación usa la clave de producción de B-Music Studio si existe la carpeta local de firma. La huella SHA-256 del certificado de producción es `d1581b72b1d27f94118176223616a2c22b129854e4d153ede1697e3656e2f850`. Para actualizar esta edición en Android 4.0.3 hay que conservar la misma clave. La contraseña local está protegida con DPAPI del usuario de Windows. Para trasladar la firma a otra PC se necesitan el archivo PKCS#12 y su contraseña recuperada bajo la cuenta original. En una copia del proyecto sin la carpeta de firma, el script usa la firma de prototipo.
 
 ## Historial del prototipo 0.3
 

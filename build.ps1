@@ -26,9 +26,19 @@ Run python @('-c', 'import zipfile; j=zipfile.ZipFile("lib/jlayer-1.0.1.jar"); a
 Push-Location .build/dex
 try {Run "$bt\aapt.exe" @('add','../base.apk','classes.dex')} finally {Pop-Location}
 Run "$bt\zipalign.exe" @('-f','4','.build/base.apk','.build/aligned.apk')
-$key='.build/prototipo.jks'
-if(!(Test-Path $key)){Run keytool @('-genkeypair','-alias','studio','-keystore',$key,'-storepass','android','-keypass','android','-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=B-Music Studio Prototipo')}
-Run "$bt\apksigner.bat" @('sign','--ks',$key,'--ks-pass','pass:android','--v1-signing-enabled','true','--v4-signing-enabled','false','--out','.build/tested.apk','.build/aligned.apk')
+$productionDir=Join-Path $PSScriptRoot 'firma-local'
+if(Test-Path -LiteralPath $productionDir){
+    $key=Join-Path $productionDir 'B-Music-Studio.p12'
+    $secret=Get-Content -LiteralPath (Join-Path $productionDir 'acceso.dpapi') -Raw | ConvertTo-SecureString
+    try {
+        $env:BMS_RELEASE_PASS=[System.Net.NetworkCredential]::new('',$secret).Password
+        Run "$bt\apksigner.bat" @('sign','--ks',$key,'--ks-key-alias','bmusic','--ks-pass','env:BMS_RELEASE_PASS','--v1-signing-enabled','true','--v4-signing-enabled','false','--out','.build/tested.apk','.build/aligned.apk')
+    } finally {Remove-Item Env:BMS_RELEASE_PASS -ErrorAction SilentlyContinue}
+} else {
+    $key='.build/prototipo.jks'
+    if(!(Test-Path $key)){Run keytool @('-genkeypair','-alias','studio','-keystore',$key,'-storepass','android','-keypass','android','-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=B-Music Studio Prototipo')}
+    Run "$bt\apksigner.bat" @('sign','--ks',$key,'--ks-pass','pass:android','--v1-signing-enabled','true','--v4-signing-enabled','false','--out','.build/tested.apk','.build/aligned.apk')
+}
 Run "$bt\apksigner.bat" @('verify','--min-sdk-version','15','.build/tested.apk')
 Copy-Item .build/tested.apk 'entrega/B-Music Studio.apk' -Force
 if((Get-FileHash -LiteralPath '.build/tested.apk').Hash -ne (Get-FileHash -LiteralPath 'entrega/B-Music Studio.apk').Hash){
