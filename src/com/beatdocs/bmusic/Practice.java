@@ -75,10 +75,16 @@ final class Practice {
         String[] values={"Más lenta · 75 %","Normal · 100 %","Más rápida · 125 %","Elegir otra velocidad…"};
         int current=ui.e.speed;
         ui.skin.dialog().lesson(Lesson.SLOW).setTitle("Velocidad").setSingleChoiceItems(values,current==75?0:current==100?1:current==125?2:3,(d,i)->{
-            d.dismiss();if(i==3)range("Velocidad (%)",25,250,current,v->ui.e.setSpeed(v));else {ui.e.setSpeed(75+25*i);
-                if(ui.e.speed==75)ui.tutorial.done(Lesson.SLOW);
-                else if(ui.e.speed==100)ui.tutorial.done(Lesson.NORMAL);}
+            d.dismiss();
+            if(i==3)range("Velocidad (%)",25,250,current,this::applySpeed);
+            else applySpeed(75+25*i);
         }).show();
+    }
+    private void applySpeed(int requested){
+        ui.e.setSpeed(requested);
+        if(ui.e.speed!=requested)return;
+        if(requested==75)ui.tutorial.done(Lesson.SLOW);
+        else if(requested==100)ui.tutorial.done(Lesson.NORMAL);
     }
     StudioDialog countdown;
     ToneGenerator cueTone;

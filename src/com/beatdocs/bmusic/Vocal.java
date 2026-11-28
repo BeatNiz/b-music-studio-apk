@@ -44,7 +44,10 @@ final class Vocal {
     }
     // Normalized autocorrelation over a decimated mono window. Use the first strong local peak.
     static double frequency(short[] pcm,int size,int rate,double[] scores){
-        int n=size/2;int min=Math.max(2,rate/2/1000),max=Math.min(n/2-1,rate/2/65);
+        int n=size/2;
+        // Allow flat singing below the lowest target C2, down to A1 (55 Hz).
+        int min=Math.max(2,rate/2/1000);
+        int max=Math.min(scores.length-2,Math.min(n/2-1,(int)Math.ceil(rate/(2.0*55))));
         if(max<=min || n<200)return 0;
         double mean=0;for(int i=0;i<n;i++)mean+=pcm[i*2];mean/=n;
         double energy=0;for(int i=0;i<n;i++){double v=pcm[2*i]-mean;energy+=v*v;}

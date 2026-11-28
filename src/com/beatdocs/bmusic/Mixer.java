@@ -28,9 +28,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         panel.addView(ui.label("Elige las pistas que quieres escuchar juntas. Usa archivos WAV de 16 bits que empiecen en el mismo punto.",15,ui.skin.muted));
         for(int i=0;i<2;i++){
             final int lane=i;
-            String key=ui.prefs.getString("stem"+i,"");
-            stems[i]=null;
-            for(Track t:ui.tracks)if(t.key.equals(key))stems[i]=t;
+            resolveSelection(i);
             volume[i]=ui.prefs.getInt("vol"+i,50);pan[i]=ui.prefs.getInt("pan"+i,0);
             muted[i]=ui.prefs.getBoolean("mute"+i,false);solo[i]=ui.prefs.getBoolean("solo"+i,false);
             LinearLayout lanePanel=ui.box(1);ui.pad(lanePanel,10);
@@ -57,7 +55,22 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         dialog=ui.skin.dialog().lesson(Lesson.MIX).setTitle("Mezclador de dos pistas").setView(scroll).setNegativeButton("Cerrar",null).create();
         dialog.setOnDismissListener(d->{stop();});dialog.show();
     }
-    String caption(int i){return "Pista "+(i+1)+" · "+(stems[i]==null?"Elegir archivo":stems[i].title);}
+    void libraryChanged(){
+        for(int i=0;i<stems.length;i++){
+            resolveSelection(i);
+            if(dialog!=null && dialog.isShowing())select[i].setText(caption(i));
+        }
+    }
+    private void resolveSelection(int lane){
+        String pref="stem"+lane,id=ui.prefs.getString(pref,"");
+        Track t=ui.playback.byReference.get(id);stems[lane]=t;
+        if(t!=null && !id.equals(t.reference))ui.prefs.edit().putString(pref,t.reference).apply();
+    }
+    private boolean unavailable(int i){return stems[i]==null && !ui.prefs.getString("stem"+i,"").isEmpty();}
+    String caption(int i){
+        String label=stems[i]!=null?stems[i].title:unavailable(i)?"Pista no disponible":"Elegir archivo";
+        return "Pista "+(i+1)+" · "+label;
+    }
     interface Change{void set(int value);}
     void slider(LinearLayout panel,String name,int max,int initial,Change action,boolean centered){
         LinearLayout row=ui.box(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);panel.addView(row);
@@ -76,7 +89,9 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         String[] names=new String[files.size()+1];names[0]="Vacía";
         for(int i=1;i<names.length;i++)names[i]=files.get(i-1).title;
         ui.skin.dialog().setTitle("Pista "+(lane+1)+" · elige un WAV").setItems(names,(d,i)->{
-            stems[lane]=i==0?null:files.get(i-1);select[lane].setText(caption(lane));update();
+            stems[lane]=i==0?null:files.get(i-1);
+            ui.prefs.edit().putString("stem"+lane,stems[lane]==null?"":stems[lane].reference).apply();
+            select[lane].setText(caption(lane));
         }).show();
     }
     void update(){
@@ -89,7 +104,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
             int right=level*(100+Math.min(0,pan[i]))/100;
             packed|=(left|(right<<8))<<(16*i);
             prefs.putInt("vol"+i,volume[i]).putInt("pan"+i,pan[i]).putBoolean("mute"+i,muted[i])
-                    .putBoolean("solo"+i,solo[i]).putString("stem"+i,stems[i]==null?"":stems[i].key);
+                    .putBoolean("solo"+i,solo[i]);
         }
         gains=packed;prefs.apply();
     }
@@ -97,6 +112,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
     public void onAudioFocusChange(int change){if(change<0)stop();}
     void start(boolean render){
         if(busy)return;
+        if(unavailable(0)||unavailable(1)){state.setText("Una pista no está disponible. Reconéctala o elige Vacía en ese canal.");return;}
         if(stems[0]==null && stems[1]==null){state.setText("Elige al menos una pista WAV.");return;}
         if(!render && ui.e.audio.requestAudioFocus(this,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)return;
         final Track[] input=stems.clone(); final int exportGains=gains;stopped=false;busy=true;

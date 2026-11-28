@@ -15,7 +15,23 @@ final class LibraryPanel {
     int category;String group="",query="";
     boolean busy,scanAgain;
     final Set<String> genreSongs=new HashSet<String>();
-    LibraryPanel(Studio ui){this.ui=ui;}
+    private final android.database.ContentObserver libraryObserver;
+    private final Runnable rescan=this::scan;
+    LibraryPanel(Studio ui){
+        this.ui=ui;
+        libraryObserver=new android.database.ContentObserver(ui.h){
+            @Override public void onChange(boolean selfChange){
+                ui.h.removeCallbacks(rescan);ui.h.postDelayed(rescan,400);
+            }
+        };
+    }
+    void observe(){
+        ui.getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,libraryObserver);
+    }
+    void close(){
+        ui.getContentResolver().unregisterContentObserver(libraryObserver);
+        ui.h.removeCallbacks(rescan);covers.shutdownNow();
+    }
     String groupOf(Track t){return category==1?t.artist:category==2?t.album:t.folder;}
     boolean includes(Track t){
         return (category==0 || (category==4?genreSongs.contains(t.key):group.equals(groupOf(t)))) &&
@@ -30,7 +46,7 @@ final class LibraryPanel {
                 if(scanAgain){scanAgain=false;scan();}
                 if(found==null){ui.toast("No se pudo leer la biblioteca");return;}
                 ui.tracks.clear();ui.tracks.add(Track.demo());ui.tracks.addAll(found);
-                ui.playback.library.clear();ui.playback.library.addAll(ui.tracks);ui.refresh();
+                ui.playback.setLibrary(ui.tracks);ui.queue.migrateReferences();ui.mixer.libraryChanged();ui.refresh();
                 android.util.Log.i("BMusic","library_count="+ui.tracks.size());
             });
         },"Biblioteca").start();

@@ -17,12 +17,40 @@ final class QueuePanel {
         active=ui.prefs.getString("queue","");mode=ui.prefs.getInt("order",0);
     }
     void save(){ui.prefs.edit().putString("playlists",lists.toString()).putString("queue",active).putInt("order",mode).apply();}
-    ArrayList<Track> songs(String name){
-        ArrayList<Track> ordered=new ArrayList<Track>();JSONArray ids=lists.optJSONArray(name);
-        if(ids!=null){HashMap<String,Track> byKey=new HashMap<String,Track>();
-            for(Track t:ui.tracks)byKey.put(t.key,t);
-            for(int i=0;i<ids.length();i++){Track t=byKey.get(ids.optString(i));if(t!=null)ordered.add(t);}
-        }return ordered;
+    void migrateReferences(){
+        boolean changed=false;
+        for(Iterator<String> names=lists.keys();names.hasNext();){
+            JSONArray ids=lists.optJSONArray(names.next());
+            if(ids==null)continue;
+            for(int i=0;i<ids.length();i++){
+                String id=ids.optString(i);Track t=ui.playback.byReference.get(id);
+                if(t!=null && !id.equals(t.reference)){
+                    try{ids.put(i,t.reference);changed=true;}catch(JSONException invalid){throw new IllegalStateException(invalid);}
+                }
+            }
+        }
+        if(changed)save();
+    }
+    private int indexOf(JSONArray ids,Track t){
+        for(int i=0;i<ids.length();i++){
+            String id=ids.optString(i);
+            if(id.equals(t.key)||id.equals(t.reference))return i;
+        }
+        return -1;
+    }
+    private void editSong(String name,Track t,boolean remove){
+        JSONArray ids=lists.optJSONArray(name);int index=indexOf(ids,t);
+        if(index<0)return;
+        ArrayList<String> all=new ArrayList<String>();
+        for(int i=0;i<ids.length();i++)all.add(ids.optString(i));
+        if(remove)all.remove(index);
+        else{
+            int previous=index-1;
+            while(previous>=0 && !ui.playback.byReference.containsKey(all.get(previous)))previous--;
+            if(previous<0)return;
+            Collections.swap(all,previous,index);
+        }
+        try{lists.put(name,new JSONArray(all));save();}catch(JSONException invalid){throw new IllegalStateException(invalid);}
     }
     void show(){
         ArrayList<String> items=new ArrayList<String>();items.add("Nueva lista");items.add("Orden de reproducción");
@@ -45,22 +73,32 @@ final class QueuePanel {
         }).show();
     }
     void edit(String name){
-        ArrayList<Track> songs=songs(name);ArrayList<String> items=new ArrayList<String>();
+        JSONArray ids=lists.optJSONArray(name);
+        ArrayList<Track> songs=ui.playback.available(ids);ArrayList<String> items=new ArrayList<String>();
         items.add("Añadir la canción seleccionada");items.add("Reproducir lista");items.add("Eliminar lista");
         for(Track t:songs)items.add(t.title);
+        int missing=ids.length()-songs.size();
+        if(missing>0)items.add(missing==1?"1 pista no disponible":missing+" pistas no disponibles");
         ui.skin.dialog().setTitle(name).setItems(items.toArray(new String[0]),(d,i)->{
             if(i==0){if(ui.e.track==null){ui.toast("Selecciona una canción en la biblioteca");return;}
-                if(!songs.contains(ui.e.track)){lists.optJSONArray(name).put(ui.e.track.key);save();}edit(name);}
-            else if(i==1){if(songs.isEmpty()){ui.toast("La lista está vacía");return;}
-                active=name;if(mode==0)mode=1;save();ui.open(songs.get(0));}
+                Track current=ui.playback.byReference.get(ui.e.track.reference);
+                if(current==null)current=ui.e.track;
+                if(indexOf(ids,current)<0){ids.put(current.reference);save();}edit(name);}
+            else if(i==1){
+                ArrayList<Track> playable=ui.playback.available(lists.optJSONArray(name));
+                if(playable.isEmpty()){ui.toast(ids.length()>0?"Las pistas de esta lista no están disponibles.":"La lista está vacía");return;}
+                active=name;if(mode==0)mode=1;save();ui.open(playable.get(0));}
             else if(i==2){ui.skin.dialog().setMessage("¿Eliminar la lista "+name+"?").setNegativeButton("Cancelar",null)
                 .setPositiveButton("Eliminar",(dlg,n)->{lists.remove(name);if(name.equals(active))active="";save();}).show();}
-            else {int index=i-3;Track t=songs.get(index);
+            else if(i-3==songs.size()){ui.toast("Se conserva su lugar hasta que vuelvan a la biblioteca.");}
+            else {Track t=songs.get(i-3);
                 ui.skin.dialog().setTitle(t.title).setItems(new String[]{"Reproducir","Subir en la lista","Quitar de la lista"},(dlg,n)->{
-                    if(n==0){active=name;save();ui.open(t);return;}
-                    if(n==1 && index>0)Collections.swap(songs,index,index-1);if(n==2)songs.remove(index);
-                    JSONArray ids=new JSONArray();for(Track item:songs)ids.put(item.key);
-                    try{lists.put(name,ids);save();}catch(JSONException ignore){}edit(name);
+                    if(n==0){
+                        Track available=ui.playback.byReference.get(t.reference);
+                        if(available==null){ui.toast("La pista no está disponible.");return;}
+                        active=name;save();ui.open(available);return;
+                    }
+                    editSong(name,t,n==2);edit(name);
                 }).show();}
         }).show();
     }

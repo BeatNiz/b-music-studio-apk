@@ -1,4 +1,4 @@
-# B-Music Studio 0.14
+# B-Music Studio 0.15
 
 Aplicación local para practicar, escuchar y mezclar en la Samsung GT-P5110 con Android 4.0.3. El instalador vigente está en `entrega/B-Music Studio.apk`. La aplicación conserva el repertorio y los puntos A–B de la versión anterior al actualizar con la misma firma.
 
@@ -7,6 +7,8 @@ El logo original está en `artwork/logo-bms.png`. Se usa en el lanzador, la barr
 ## Práctica de entonación
 
 En **Voz → Practicar entonación**, elige una nota y su octava. **Escuchar el piano** reproduce la nota en un piano de cola Yamaha C5. Las 48 notas, de Do2 a Si5, están incluidas en el APK y funcionan sin conexión. Los créditos y la licencia de las muestras se encuentran en `assets/piano/CREDITOS.txt`. Toca **Cantar la nota** y sostén una vocal. La pantalla indica si debes subir o bajar la voz. El ejercicio reconoce un segundo seguido dentro de ±25 centésimas de semitono y detiene el micrófono. Puedes repetir el intento o elegir otra nota. Esta práctica usa el micrófono en vivo y no crea una grabación.
+
+Las listas y los canales del mezclador conservan las pistas temporalmente ausentes. Cuando Android vuelve a indexar un archivo en la misma ruta, la app actualiza la biblioteca. También puedes hacerlo desde **Explorar → Actualizar biblioteca**. Las listas mantienen el lugar de las pistas ausentes al reordenar las disponibles. En el mezclador puedes esperar a que una pista vuelva o elegir **Vacía** si quieres prescindir de ese canal.
 
 ## Tutorial guiado
 

@@ -54,7 +54,7 @@ public final class Studio extends Activity {
         files=new SongFiles(this);bluetooth=new StudioBluetooth(this);settings=new StudioSettings(this);setVolumeControlStream(AudioManager.STREAM_MUSIC);
         tutorial=new Tutorial(this,state);buildDesk(dark);settings.applyDisplay();playback.screen=this;
         if(e.track!=null){displayTrack(e.track);if(e.prepared)ready();}
-        tracks.add(Track.demo());refresh();browser.scan();
+        tracks.add(Track.demo());refresh();browser.observe();browser.scan();
         if(state==null){sharedAudio(getIntent());tutorial.offer(getIntent());}
     }
     private void buildDesk(boolean dark){
@@ -171,5 +171,5 @@ public final class Studio extends Activity {
     void equalizer(){if(!valid())return;if(e.eq==null){toast("Esta salida no ofrece ecualizador.");return;}try{String[] labels=new String[2+e.eq.getNumberOfPresets()];labels[0]="Desactivado";labels[labels.length-1]="Personalizar bandas";for(short i=1;i<labels.length-1;i++)labels[i]=e.eq.getPresetName((short)(i-1));skin.dialog().lesson(Lesson.EQ).setTitle("Ecualizador").setSingleChoiceItems(labels,prefs.getInt("eq",-1)+1,(d,i)->{d.dismiss();if(i==labels.length-1)bands();else applyPreset(i-1);}).show();}catch(RuntimeException ex){toast("Ecualizador no disponible.");}}
     protected void onResume(){super.onResume();h.post(pulse);}
     protected void onPause(){h.removeCallbacks(pulse);practice.cancelCount();mixer.stop();vocal.halt();super.onPause();}
-    protected void onDestroy(){tutorial.detach();files.close();h.removeCallbacks(hideNotice);hideNotice.run();for(StudioDialog dialog:new ArrayList<StudioDialog>(popups))dialog.dismiss();browser.covers.shutdownNow();practice.cancelDetection();practice.cancelExport();mixer.stop();if(playback.screen==this){playback.screen=null;if(!e.playing){e.release();e.track=null;}}super.onDestroy();}
+    protected void onDestroy(){tutorial.detach();files.close();h.removeCallbacks(hideNotice);hideNotice.run();for(StudioDialog dialog:new ArrayList<StudioDialog>(popups))dialog.dismiss();browser.close();practice.cancelDetection();practice.cancelExport();mixer.stop();if(playback.screen==this){playback.screen=null;if(!e.playing){e.release();e.track=null;}}super.onDestroy();}
 }

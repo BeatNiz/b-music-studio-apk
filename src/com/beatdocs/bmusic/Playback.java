@@ -15,6 +15,20 @@ final class Playback implements Engine.Listener {
     Studio screen;
     final Handler h=new Handler();
     final ArrayList<Track> library=new ArrayList<Track>();
+    final HashMap<String,Track> byReference=new HashMap<String,Track>();
+    void setLibrary(List<Track> tracks){
+        library.clear();library.addAll(tracks);
+        byReference.clear();
+        for(Track t:tracks){byReference.put(t.key,t);byReference.put(t.reference,t);}
+    }
+    ArrayList<Track> available(JSONArray references){
+        ArrayList<Track> tracks=new ArrayList<Track>();
+        if(references!=null)for(int i=0;i<references.length();i++){
+            Track t=byReference.get(references.optString(i));
+            if(t!=null)tracks.add(t);
+        }
+        return tracks;
+    }
     boolean announced;
     long deadline;
     final Runnable sleep=new Runnable(){public void run(){deadline=0;engine.pause();if(screen!=null)screen.mixer.stop();}};
@@ -22,7 +36,7 @@ final class Playback implements Engine.Listener {
         if(minutes>0)h.postAtTime(sleep,deadline);}
 
     static Playback get(Context c){if(shared==null)shared=new Playback(c.getApplicationContext());return shared;}
-    Playback(Context context){app=context;engine=new Engine(context,this);prefs=app.getSharedPreferences("practice",0);beat=new SongMetronome(engine,prefs);}
+    Playback(Context context){app=context;engine=new Engine(context,this);prefs=app.getSharedPreferences("practice",0);beat=new SongMetronome(engine,prefs);setLibrary(Collections.singletonList(Track.demo()));}
     final Runnable loop=new Runnable(){public void run(){if(engine.repeatAB&&engine.playing){engine.tick();h.postDelayed(this,60);}}};
     void open(Track t,boolean startPlaying){
         beat.load(t);
@@ -59,11 +73,8 @@ final class Playback implements Engine.Listener {
         if(!manual&&mode==2){engine.seek(0);engine.play();return;}
         List<Track> items=library;String active=prefs.getString("queue","");
         if(active.length()>0){
-            ArrayList<Track> list=new ArrayList<Track>();
-            try{JSONArray keys=new JSONObject(prefs.getString("playlists","{}")).optJSONArray(active);
-                if(keys!=null)for(int i=0;i<keys.length();i++){String key=keys.optString(i);
-                    for(Track t:library)if(t.key.equals(key)){list.add(t);break;}}
-            }catch(JSONException ignored){}items=list;
+            try{items=available(new JSONObject(prefs.getString("playlists","{}")).optJSONArray(active));}
+            catch(JSONException ignored){return;}
         }
         if(items.isEmpty())return;int at=items.indexOf(current);if(at<0)return;
         int n=items.size();int next=mode==4&&n>1?(at+1+new Random().nextInt(n-1))%n:at+1;
