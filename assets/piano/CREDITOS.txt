@@ -1,0 +1,6 @@
+Salamander Grand Piano v3 — Alexander Holm.
+Grabaciones de piano acústico Yamaha C5. Licencia Creative Commons Atribución 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+Fuente: https://github.com/sfzinstruments/SalamanderGrandPiano
+Colección original: https://archive.org/details/SalamanderGrandPianoV3
+Adaptación para B-Music Studio: selección de muestras de la capa v8, conversión a mono, ajuste de afinación y nivel, transposición de teclas vecinas y cola de apagado. Codificación Ogg Vorbis a 32 kHz.

@@ -1,0 +1,30 @@
+<resources>
+    <style name="StudioTheme" parent="@android:style/Theme.Holo.Light.NoActionBar">
+        <item name="android:windowBackground">#f2eee7</item>
+        <item name="android:seekBarStyle">@style/StudioSeek</item>
+        <item name="android:checkboxStyle">@style/StudioCheck</item>
+        <item name="android:editTextStyle">@style/StudioEntry</item>
+    </style>
+    <style name="StudioPopup" parent="@android:style/Theme.Holo.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowMinWidthMajor">0dp</item>
+        <item name="android:windowMinWidthMinor">0dp</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+    </style>
+    <style name="StudioSeek" parent="@android:style/Widget.Holo.Light.SeekBar">
+        <item name="android:progressDrawable">@drawable/slider</item>
+        <item name="android:thumb">@drawable/slider_thumb</item>
+        <item name="android:minHeight">4dp</item><item name="android:maxHeight">4dp</item>
+        <item name="android:paddingLeft">12dp</item><item name="android:paddingRight">12dp</item>
+    </style>
+    <style name="StudioCheck" parent="@android:style/Widget.Holo.Light.CompoundButton.CheckBox">
+        <item name="android:button">@drawable/choice_check</item><item name="android:minHeight">48dp</item>
+        <item name="android:textColor">#262527</item><item name="android:textSize">15sp</item>
+    </style>
+    <style name="StudioEntry" parent="@android:style/Widget.Holo.Light.EditText">
+        <item name="android:background">@drawable/field</item><item name="android:padding">12dp</item>
+        <item name="android:minHeight">48dp</item><item name="android:textColor">#262527</item>
+        <item name="android:textColorHint">#71695f</item>
+    </style>
+</resources>

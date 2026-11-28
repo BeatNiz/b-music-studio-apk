@@ -1,0 +1,16 @@
+<resources>
+    <item type="id" name="theme_light"/>
+    <item type="id" name="theme_dark"/>
+    <style name="StudioNight" parent="@android:style/Theme.Holo.NoActionBar">
+        <item name="android:windowBackground">#17181b</item>
+        <item name="android:checkboxStyle">@style/NightCheck</item>
+        <item name="android:editTextStyle">@style/NightEntry</item>
+    </style>
+    <style name="NightCheck" parent="@style/StudioCheck">
+        <item name="android:textColor">#f7f3ec</item>
+    </style>
+    <style name="NightEntry" parent="@style/StudioEntry">
+        <item name="android:background">@drawable/night_field</item>
+        <item name="android:textColor">#f7f3ec</item><item name="android:textColorHint">#c7c2ba</item>
+    </style>
+</resources>

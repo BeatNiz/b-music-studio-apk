@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="15" android:versionName="0.14">
+ <uses-sdk android:minSdkVersion="15" android:targetSdkVersion="15"/>
+ <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-permission android:name="android.permission.WAKE_LOCK"/>
+ <uses-permission android:name="android.permission.BLUETOOTH"/>
+ <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+ <application android:label="B-Music Studio" android:icon="@drawable/studio_mark" android:theme="@style/StudioTheme" android:allowBackup="true">
+ <service android:name=".PlayerService" android:exported="false"/>
+ <receiver android:name=".MediaKeys" android:exported="false"><intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter></receiver>
+ <activity android:name=".Studio" android:launchMode="singleTask" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/></intent-filter>
+ <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*" android:scheme="file"/><data android:scheme="content"/></intent-filter></activity>
+ </application></manifest>
