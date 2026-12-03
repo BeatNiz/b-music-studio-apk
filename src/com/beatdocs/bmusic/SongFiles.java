@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
+import android.widget.LinearLayout;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
@@ -16,60 +17,51 @@ import java.util.concurrent.Future;
 
 /** Copy audio by streaming it into shared Music, then publish the completed file to Android. */
 final class SongFiles {
-    static final int PICK_AUDIO=48;
+    static final int PICK_AUDIO=48, SAVE_AUDIO=49, PICK_KARAOKE=50;
+    private File pendingExport;
+    private String exportName;
     private final Studio ui;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private Future<?> job;
     private int generation;
+    private AudioJob remote;
     private boolean closed;
 
     SongFiles(Studio ui){this.ui=ui;}
     void close(){closed=true;cancel();io.shutdownNow();}
-    private void cancel(){generation++;if(job!=null)job.cancel(true);job=null;}
+    private void cancel(){generation++;if(job!=null)job.cancel(true);job=null;if(remote!=null){final AudioJob old=remote;remote=null;new Thread(old::disconnect,"Cancelar descarga").start();}}
     private boolean active(){return !closed && !ui.isFinishing();}
 
     void pick(){
-        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Importar canción").setItems(new String[]{
-            "Descargas","Música","Carpetas de la tablet","Elegir desde otra aplicación"},
-            (dialog,i)->{
-                File storage=Environment.getExternalStorageDirectory();
-                if(i==3){
-                    Intent intent=new Intent(Intent.ACTION_GET_CONTENT).setType("audio/*");
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    try{ui.startActivityForResult(intent,PICK_AUDIO);}
-                    catch(ActivityNotFoundException ex){ui.toast("Elige una carpeta de la tablet.");folder(storage,storage);}
-                    return;
-                }
-                File dir=i==0?Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        :i==1?Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC):storage;
-                folder(dir,storage);
+        String lyrics=ui.e.prepared?"Letra o gráficos para «"+ui.e.track.title+"»":"Letra o gráficos para una pista";
+        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Importar").setItems(
+            new String[]{"Pistas de audio · una o varias","Enlace de YouTube",lyrics,"Canción de karaoke · KAR, MID o ZIP (MP3+G)"},(dialog,i)->{
+                if(i==1){NativeAudio.youtube(ui,this);return;}
+                if(i==2){ui.karaoke.transfer(false);return;}
+                boolean karaoke=i==3;
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(karaoke?"*/*":"audio/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!karaoke);
+                try{ui.startActivityForResult(intent,karaoke?PICK_KARAOKE:PICK_AUDIO);}
+                catch(ActivityNotFoundException ex){ui.toast("No se pudo abrir el selector de archivos.");}
             }).show();
     }
-    private void folder(File dir,File root){
-        io.execute(()->{
-            File[] entries=dir.listFiles(f->!f.isHidden() && (f.isDirectory() || extension(f.getName())!=null));
-            ArrayList<String> labels=new ArrayList<String>();
-            boolean parent=!dir.equals(root);
-            if(parent)labels.add("↑  Subir una carpeta");
-            if(entries!=null){
-                Arrays.sort(entries,(a,b)->a.isDirectory()==b.isDirectory()
-                        ?a.getName().compareToIgnoreCase(b.getName()):a.isDirectory()?-1:1);
-                for(File f:entries)labels.add(f.isDirectory()?f.getName()+" /":f.getName());
+
+    void selection(Intent data){
+        LinkedHashSet<Uri> uris=new LinkedHashSet<>();
+        if(data.getData()!=null && "content".equals(data.getData().getScheme()))uris.add(data.getData());
+        if(Intent.ACTION_SEND_MULTIPLE.equals(data.getAction())){
+            ArrayList<?> shared=data.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if(shared!=null)for(Object entry:shared){
+                if(entry instanceof Uri && "content".equals(((Uri)entry).getScheme()))uris.add((Uri)entry);
             }
-            ui.runOnUiThread(()->{
-                if(!active())return;
-                StudioDialog.Builder menu=ui.skin.dialog().setTitle(dir.equals(root)?"Carpetas de la tablet":dir.getName());
-                if(entries==null || entries.length==0){
-                    menu.setMessage("No se encontraron canciones ni carpetas disponibles aquí.")
-                        .setPositiveButton("Elegir otra carpeta",(d,n)->folder(parent?dir.getParentFile():root,root));
-                }else menu.setItems(labels.toArray(new String[0]),(d,n)->{
-                    if(parent&&n==0){folder(dir.getParentFile(),root);return;}
-                    File item=entries[n-(parent?1:0)];
-                    if(item.isDirectory())folder(item,root);else receive(Uri.fromFile(item));
-                });
-                menu.setNegativeButton("Cancelar",null).show();
-            });
-        });
+        }
+        ClipData clips=data.getClipData();
+        if(clips!=null)for(int i=0;i<clips.getItemCount();i++){
+            Uri uri=clips.getItemAt(i).getUri();
+            if(uri!=null && "content".equals(uri.getScheme()))uris.add(uri);
+        }
+        if(uris.size()==1){receive(uris.iterator().next());return;}
+        if(!uris.isEmpty())batch(new ArrayList<>(uris));
     }
     void receive(Uri uri){
         if(uri==null || !("content".equals(uri.getScheme()) || "file".equals(uri.getScheme()))){
@@ -87,17 +79,114 @@ final class SongFiles {
         }
         copy(uri,null);
     }
-    void copyOriginal(Track t){copy(t.uri,t);}
     void exportMenu(){
         final Track t=ui.e.track==null?Track.demo():ui.e.track;
-        boolean practice=ui.e.prepared && ui.e.track!=null;
-        String[] choices=practice?new String[]{"Guardar el archivo original","Guardar con velocidad y tono actuales (WAV)"}
-                :new String[]{"Guardar el archivo original"};
-        ui.skin.dialog().lesson(Lesson.EXPORT).setTitle("Exportar · "+t.title).setItems(choices,(d,i)->{
-            if(i==0)copyOriginal(t);
-            else if(t.equals(ui.e.track)&&ui.valid())ui.practice.export();
-            else ui.toast("La canción cambió. Vuelve a elegir la que quieres exportar.");
+        boolean prepared=ui.e.prepared && ui.e.track!=null;
+        List<String> choices=new ArrayList<>();
+        choices.add("Pista de audio original");
+        if(prepared){
+            choices.add("Canción con velocidad y tono actuales · WAV");
+            choices.add("Fragmento A–B · WAV");
+            choices.add("Letra de karaoke · LRC o TXT");
+        }
+        ui.skin.dialog().guide(Tutorial.Panel.EXPORT_MENU).setTitle("Exportar · "+t.title).setItems(choices.toArray(new String[0]),(d,i)->{
+            if(i==0){exportOriginal(t);return;}
+            if(!t.equals(ui.e.track)||!ui.valid()){ui.toast("Vuelve a elegir la canción.");return;}
+            if(i==3)ui.karaoke.transfer(true);
+            else ui.practice.export(i==2);
         }).show();
+    }
+
+    File exportStage(){
+        return new File(ui.getCacheDir(),"export-"+UUID.randomUUID()+".audio");
+    }
+    void exportOriginal(Track track){
+        if(job!=null){ui.toast("Hay una transferencia en curso.");return;}
+        int id=++generation;
+        StudioDialog dialog=ui.skin.dialog().setTitle("Preparando el original").setMessage(track.title)
+            .setNegativeButton("Cancelar",(d,i)->cancel()).create();
+        dialog.setOnCancelListener(d->cancel());dialog.show();
+        job=io.submit(()->{
+            File stage=exportStage();
+            try{
+                String name=fileName(track.uri,track);
+                try(InputStream in=WaveFile.open(ui,track);OutputStream out=new FileOutputStream(stage)){stream(in,out);}
+                ui.runOnUiThread(()->{
+                    if(!active()||id!=generation){stage.delete();return;}
+                    job=null;dialog.dismiss();destination(stage,name);
+                });
+            }catch(Exception ex){
+                stage.delete();ui.runOnUiThread(()->{if(active()&&id==generation){job=null;dialog.dismiss();ui.toast("No se pudo leer el original.");}});
+            }
+        });
+    }
+    private static void stream(InputStream in,OutputStream out)throws IOException{
+        byte[] data=new byte[65536];int count;
+        while((count=in.read(data))!=-1){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            out.write(data,0,count);
+        }
+    }
+    void saveEdition(File stage,String name,String source,Edition edition,String category){
+        io.execute(()->{
+            File temp=null;
+            try{
+                File dir=Track.folder(category);TrackTrash.mkdir(dir);temp=File.createTempFile(".bm-", ".wav",dir);
+                try(InputStream in=new FileInputStream(stage);OutputStream out=new FileOutputStream(temp)){stream(in,out);}
+                checkAudio(temp);
+                File edited=publish(temp,dir,name.replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]","_"),false);
+                Versions.saved(ui,source,edited);
+                if(edition!=null)edition.apply(ui,edited);
+                MediaScannerConnection.scanFile(ui,new String[]{edited.getPath()},null,(p,u)->ui.runOnUiThread(()->{if(active())ui.browser.scan();}));
+                ui.runOnUiThread(()->{if(active())imported(edited,null,false);});
+            }catch(Exception ex){ui.runOnUiThread(()->{if(active())ui.toast("No se completó el reemplazo: "+ex.getMessage());});}
+            finally{if(temp!=null)temp.delete();stage.delete();}
+        });
+    }
+    void destination(File stage,String name){
+        pendingExport=stage;exportName=name;
+        String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extensionOrSuffix(new File(name)));
+        Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime==null?"audio/*":mime).putExtra(Intent.EXTRA_TITLE,name);
+        try{ui.startActivityForResult(picker,SAVE_AUDIO);}
+        catch(ActivityNotFoundException e){stage.delete();pendingExport=null;ui.toast("No hay un selector de destino disponible.");}
+    }
+    void savePicker(Bundle state){
+        if(pendingExport!=null){state.putString("export.stage",pendingExport.getName());state.putString("export.name",exportName);}
+    }
+    void restorePicker(Bundle state){
+        if(state==null)return;
+        String file=state.getString("export.stage"),name=state.getString("export.name");
+        if(file!=null && file.matches("export-[a-f0-9-]{36}\\.audio") && name!=null){
+            pendingExport=new File(ui.getCacheDir(),file);exportName=name;
+        }
+    }
+    void saveResult(Uri uri){
+        File file=pendingExport;String name=exportName;pendingExport=null;exportName=null;
+        if(file==null){if(uri!=null)ui.toast("Vuelve a exportar la pista.");return;}
+        if(uri==null){file.delete();return;}
+        StudioDialog dialog=ui.skin.dialog().setTitle("Guardando pista").setMessage(name).create();
+        dialog.setCancelable(false);dialog.show();
+        io.execute(()->{
+            try(InputStream in=new FileInputStream(file)){
+                try(OutputStream out=ui.getContentResolver().openOutputStream(uri,"wt")){
+                    if(out==null)throw new IOException();
+                    stream(in,out);
+                }
+                String savedName=displayName(uri,name);
+                ui.runOnUiThread(()->{
+                    dialog.dismiss();if(!active())return;
+                    LinearLayout options=ui.box(1);ui.pad(options,12);
+                    options.addView(ui.label(savedName,16,ui.skin.text));
+                    final StudioDialog[] done=new StudioDialog[1];
+                    ui.button(options,"Añadir a mi biblioteca",()->{done[0].dismiss();receive(uri);});
+                    done[0]=ui.skin.dialog().setTitle("Pista exportada").setView(options)
+                        .setNeutralButton("Compartir…",(d,i)->share(uri))
+                        .setPositiveButton("Listo",null).show();
+                });
+            }catch(Exception e){ui.runOnUiThread(()->{dialog.dismiss();if(active())ui.toast("No se completó la copia. Comprueba el espacio y los permisos del destino.");});}
+            finally{file.delete();}
+        });
     }
 
     private static String extension(String name){
@@ -106,13 +195,17 @@ final class SongFiles {
         String ext=name.substring(dot+1).toLowerCase(Locale.US);
         return Arrays.asList("mp3","wav","m4a","aac","ogg","oga","flac","amr","awb","mid","midi","wma","3ga").contains(ext)?ext:null;
     }
+    private String displayName(Uri uri,String fallback){
+        try(Cursor c=ui.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c!=null && c.moveToFirst() && c.getString(0)!=null)return c.getString(0);
+        }catch(RuntimeException ignored){}
+        return fallback;
+    }
     private String fileName(Uri uri,Track source) throws IOException {
-        if(uri==null)return "Estudio en La menor.wav";
+        if(uri==null)return "Test track.wav";
         String name=null,mime=null;
         if("content".equals(uri.getScheme())){
-            try(Cursor c=ui.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                if(c!=null && c.moveToFirst())name=c.getString(0);
-            }catch(RuntimeException ignored){}
+            name=displayName(uri,null);
             mime=ui.getContentResolver().getType(uri);
         }
         if(name==null || name.trim().length()==0)name=uri.getLastPathSegment();
@@ -129,52 +222,159 @@ final class SongFiles {
         return (name.isEmpty()?"Canción":name)+"."+ext;
     }
 
-    private void copy(Uri uri,Track original){
-        boolean importing=original==null;
+    private File outputFolder(AudioJob request){
+        if(request instanceof KaraokeSong)return Track.folder("Karaokes");
+        if(request instanceof NativeAudio)return Track.folder(((NativeAudio)request).track==null?"Descargadas":"Modificadas");
+        return Track.importDirectory();
+    }
+    void remote(AudioJob request){
+        if(request instanceof NativeAudio && !(request instanceof StemMix && ((StemMix)request).excerpt())){
+            NativeAudio task=(NativeAudio)request;
+            Edition.choose(ui,new Track[]{task.track},edition->AudioWork.begin(ui,task,edition));
+        }
+        else copy(null,request);
+    }
+    private void copy(Uri uri,AudioJob request){copy(uri,request,null);}
+    private void copy(Uri uri,AudioJob request,Edition edition){
         if(job!=null){ui.toast("Ya hay una copia en curso.");return;}
+        remote=request;
+        StemMix mix=request instanceof StemMix?(StemMix)request:null;
+        boolean preview=mix!=null && mix.excerpt();
         final int id=++generation;
-        StudioDialog progress=ui.skin.dialog().setTitle(importing?"Importando canción":"Exportando original")
-            .setMessage("Copiando el archivo de audio…").setNegativeButton("Cancelar",(d,i)->cancel()).create();
+        StudioDialog progress=ui.skin.dialog().setTitle(mix!=null?"Preparando acompañamiento":"Importando canción")
+            .setMessage(request==null?"Copiando el archivo de audio…":mix!=null?"La tablet está preparando el acompañamiento. Puedes cancelar mientras se procesa.":"Preparando el archivo de audio en la tablet…").setNegativeButton("Cancelar",(d,i)->cancel()).create();
+        if(request!=null)request.progress=message->ui.runOnUiThread(()->{
+            if(active() && id==generation && progress.isShowing())progress.setMessage(message);
+        });
         progress.setOnCancelListener(d->cancel());progress.show();
         job=io.submit(()->{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             File temp=null;
             try{
-                File music=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC);
-                File dir=new File(music,"B-Music Studio/"+(importing?"Importadas":"Exportadas"));
-                if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("No se pudo abrir la carpeta de música.");
-                String name=fileName(uri,original);
-                temp=File.createTempFile(".bm-", ".partial",dir);
-                try(InputStream in=uri==null?ui.getAssets().open("estudio.wav"):ui.getContentResolver().openInputStream(uri);
-                    OutputStream out=new FileOutputStream(temp)){
-                    if(in==null)throw new IOException("No se pudo abrir el archivo.");
-                    byte[] buffer=new byte[32768];long size=0,nextCheck=0;int count;
-                    while((count=in.read(buffer))!=-1){
-                        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                        if(size>=nextCheck){
-                            if(dir.getUsableSpace()<16L*1024*1024)throw new IOException("Falta espacio en la tablet.");
-                            nextCheck=size+1024*1024;
-                        }
-                        out.write(buffer,0,count);size+=count;
-                    }
-                    if(size==0)throw new IOException("El archivo está vacío.");
+                File dir=preview?ui.getCacheDir():outputFolder(request);
+                temp=copyAudio(uri,request,dir,preview);
+                if(preview){
+                    File sample=temp;
+                    ui.runOnUiThread(()->{
+                        if(!active() || id!=generation){sample.delete();return;}
+                        job=null;remote=null;progress.dismiss();listen(sample,mix);
+                    });
+                    temp=null;
+                    return;
                 }
-                if(importing)checkAudio(temp);
-                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                File file=publish(temp,dir,name);
+                File file=temp;temp=null;
+                if(edition!=null)edition.apply(ui,file);
                 String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extensionOrSuffix(file));
-                ui.runOnUiThread(()->scanCopy(file,mime,importing,id,progress));
+                ui.runOnUiThread(()->scanCopy(file,mime,id,progress));
             }catch(Exception ex){
                 final String why=ex instanceof IOException && ex.getMessage()!=null?ex.getMessage():"El archivo no está disponible.";
-                ui.runOnUiThread(()->{if(active() && id==generation){job=null;progress.dismiss();
+                ui.runOnUiThread(()->{if(active() && id==generation){job=null;remote=null;progress.dismiss();
                     ui.skin.dialog().setTitle("No se pudo copiar la canción").setMessage(why)
                         .setPositiveButton("Cerrar",null).show();}});
-            }finally{if(temp!=null)temp.delete();}
+            }finally{if(request!=null)request.disconnect();if(temp!=null)temp.delete();}
         });
     }
-    private void scanCopy(File file,String mime,boolean importing,int id,StudioDialog progress){
+    private File copyAudio(Uri uri,AudioJob request,File dir,boolean preview)throws Exception{
+        File temp=null;
+        try{
+            if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("No se pudo abrir la carpeta de música.");
+            String name=request==null?fileName(uri,null):null;
+            temp=File.createTempFile(".bm-", android.os.Build.VERSION.SDK_INT>=30?".mp3":".partial",dir);
+            try(InputStream in=request!=null?request.open():uri==null?ui.getAssets().open(Track.DEMO_ASSET):ui.getContentResolver().openInputStream(uri);
+                OutputStream out=new FileOutputStream(temp)){
+                if(in==null)throw new IOException("No se pudo abrir el archivo.");
+                if(request!=null){
+                    name=request.name;
+                    if(dir.getUsableSpace()-16L*1024*1024<request.length)throw new IOException("Falta espacio para guardar el audio.");
+                }
+                byte[] buffer=new byte[32768];long size=0,nextCheck=0;int count;
+                while((count=in.read(buffer))!=-1){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                    if(size>=nextCheck){
+                        if(dir.getUsableSpace()<16L*1024*1024)throw new IOException("Falta espacio en la tablet.");
+                        nextCheck=size+1024*1024;
+                    }
+                    if(request!=null && size+count>request.length)throw new IOException("El tamaño del audio no coincide.");
+                    out.write(buffer,0,count);size+=count;
+                }
+                if(request!=null && size!=request.length)throw new IOException("La transferencia quedó incompleta.");
+                if(size==0)throw new IOException("El archivo está vacío.");
+            }
+            checkAudio(temp);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(!preview){
+                File file=publish(temp,dir,name,request==null);
+                if(request instanceof KaraokeSong)try{((KaraokeSong)request).attach(file);}catch(IOException e){file.delete();throw e;}
+                return file;
+            }
+            File ready=temp;temp=null;return ready;
+        }finally{if(temp!=null)temp.delete();}
+    }
+
+    private void batch(List<Uri> uris){
+        if(job!=null){ui.toast("Hay una transferencia en curso.");return;}
+        int id=++generation;
+        java.util.concurrent.atomic.AtomicInteger completed=new java.util.concurrent.atomic.AtomicInteger();
+        Runnable stop=()->{cancel();ui.toast("Importación detenida. Pistas ya guardadas: "+completed.get());};
+        StudioDialog progress=ui.skin.dialog().setTitle("Importando pistas").setMessage("Preparando…")
+            .setNegativeButton("Detener",(d,i)->stop.run()).create();
+        progress.setOnCancelListener(d->stop.run());progress.show();
+        job=io.submit(()->{
+            ArrayList<String> saved=new ArrayList<>(),failed=new ArrayList<>();
+            try{
+                for(Uri uri:uris){
+                    if(Thread.currentThread().isInterrupted())break;
+                    String label="Archivo "+(saved.size()+failed.size()+1);
+                    try{
+                        if(!"content".equals(uri.getScheme()))throw new IOException("Origen no disponible.");
+                        label=displayName(uri,label);
+                        String status=(saved.size()+failed.size()+1)+" de "+uris.size()+" · "+label;
+                        ui.runOnUiThread(()->{if(id==generation)progress.setMessage(status);});
+                        saved.add(copyAudio(uri,null,Track.importDirectory(),false).getAbsolutePath());
+                        completed.incrementAndGet();
+                    }catch(Exception ex){failed.add(label);}
+                }
+            }finally{
+                if(!saved.isEmpty())MediaScannerConnection.scanFile(ui.getApplicationContext(),saved.toArray(new String[0]),null,
+                    (path,indexed)->{if(path.equals(saved.get(saved.size()-1)))ui.runOnUiThread(()->{if(active())ui.browser.scan();});});
+                ui.runOnUiThread(()->{
+                    if(!active()||id!=generation)return;
+                    job=null;progress.dismiss();
+                    String result="Guardadas en Importadas: "+saved.size()+" de "+uris.size()+".";
+                    if(!failed.isEmpty())result+="\n\nNo se pudieron importar:\n"+android.text.TextUtils.join("\n",failed);
+                    StudioDialog.Builder done=ui.skin.dialog().setTitle("Importación terminada").setMessage(result);
+                    if(!saved.isEmpty()){
+                        List<String> references=new ArrayList<>();
+                        for(String path:saved)references.add(Uri.fromFile(new File(path)).toString());
+                        done.setNeutralButton("Añadir a una lista",(d,n)->ui.queue.organize(references));
+                    }
+                    done.setPositiveButton("Listo",null).show();
+                });
+            }
+        });
+    }
+    private void listen(File file,StemMix mix){
+        MediaPlayer player=new MediaPlayer();
+        try{
+            player.setDataSource(file.getPath());
+            player.prepare();
+        }catch(Exception error){
+            player.release();file.delete();ui.toast("No se pudo abrir la muestra.");return;
+        }
+        LinearLayout box=ui.box(1);ui.pad(box,12);
+        box.addView(ui.label("Escucha el fragmento con el volumen elegido.",16,ui.skin.text));
+        ui.button(box,"Escuchar desde el inicio",()->{
+            if(ui.e.playing)ui.e.pause();
+            player.seekTo(0);player.start();
+        });
+        StudioDialog dialog=ui.skin.dialog().setTitle("Muestra del acompañamiento").setView(box)
+            .setNegativeButton("Cerrar",null).setPositiveButton("Guardar completa",(d,i)->remote(mix.complete())).create();
+        dialog.setOnDismissListener(d->{player.release();file.delete();});
+        dialog.show();
+    }
+    private void scanCopy(File file,String mime,int id,StudioDialog progress){
         // A file is already saved even if the device's media scanner is unavailable.
-        Runnable delayed=()->finishCopy(file,null,importing,id,progress);
+        Runnable delayed=()->finishCopy(file,null,id,progress);
         ui.h.postDelayed(delayed,8000);
         try{
             MediaScannerConnection.scanFile(ui.getApplicationContext(),new String[]{file.getPath()},new String[]{mime},
@@ -182,19 +382,20 @@ final class SongFiles {
                     ui.h.removeCallbacks(delayed);
                     Playback p=Playback.shared;
                     if(p!=null && p.screen!=null)p.screen.browser.scan();
-                    finishCopy(file,indexed,importing,id,progress);
+                    finishCopy(file,indexed,id,progress);
                 }));
         }catch(RuntimeException ex){ui.h.removeCallbacks(delayed);delayed.run();}
     }
-    private void finishCopy(File file,Uri indexed,boolean importing,int id,StudioDialog progress){
+    private void finishCopy(File file,Uri indexed,int id,StudioDialog progress){
         if(!active() || id!=generation || job==null)return;
-        job=null;progress.dismiss();
-        if(importing)imported(file,indexed);else exported(file,indexed);
+        boolean karaoke=remote instanceof KaraokeSong;
+        job=null;remote=null;progress.dismiss();
+        imported(file,indexed,karaoke);
     }
     private static String extensionOrSuffix(File f){
         String name=f.getName();return name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.US);
     }
-    private static void checkAudio(File file) throws IOException {
+    static void checkAudio(File file) throws IOException {
         MediaPlayer probe=new MediaPlayer();
         try{
             probe.setDataSource(file.getPath());probe.prepare();
@@ -202,38 +403,63 @@ final class SongFiles {
         }catch(RuntimeException ex){throw new IOException("La tablet no pudo leer el audio.");}
         finally{probe.release();}
     }
-    private static File publish(File temp,File dir,String name)throws IOException{
+    static boolean identical(File a,File b)throws IOException{
+        if(!b.isFile()||a.length()!=b.length())return false;
+        try(DataInputStream first=new DataInputStream(new FileInputStream(a));DataInputStream second=new DataInputStream(new FileInputStream(b))){
+            byte[] left=new byte[32768],right=new byte[left.length];
+            for(long remaining=a.length();remaining>0;remaining-=left.length){
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                int n=(int)Math.min(remaining,left.length);
+                first.readFully(left,0,n);second.readFully(right,0,n);
+                for(int i=0;i<n;i++)if(left[i]!=right[i])return false;
+            }
+            return true;
+        }
+    }
+
+    static synchronized File publish(File temp,File dir,String name,boolean reuse)throws IOException{
         int dot=name.lastIndexOf('.');
         for(int i=1;;i++){
             String candidate=i==1?name:name.substring(0,dot)+" ("+i+")"+name.substring(dot);
             File dest=new File(dir,candidate);
-            if(!dest.createNewFile())continue;
+            if(!dest.createNewFile()){
+                if(reuse && identical(temp,dest))return dest;
+                continue;
+            }
             if(temp.renameTo(dest))return dest;
             dest.delete();throw new IOException("No se pudo terminar la copia.");
         }
     }
-    private void imported(File file,Uri indexed){
+    void imported(File file,Uri indexed,boolean karaoke){
         StudioDialog.Builder done=ui.skin.dialog().setTitle("Canción importada")
-                .setMessage("Guardada en Música/B-Music Studio/Importadas/\n"+file.getName());
-        done.setPositiveButton("Abrir canción",(d,n)->{
+                .setMessage("Guardada en Música/B-Music Studio/"+file.getParentFile().getName()+"/\n"+file.getName());
+        done.setNeutralButton("Añadir a una lista",(d,n)->ui.queue.organize(Collections.singletonList(Uri.fromFile(file).toString())));
+        done.setPositiveButton(karaoke?"Abrir karaoke":"Abrir canción",(d,n)->{
             ui.onlySaved=false;ui.browser.clearFilter();
-            for(Track track:ui.tracks)if(indexed!=null && indexed.equals(track.uri)){ui.open(track,false);return;}
-            ui.open(new Track(file.getName(),"Canción importada",indexed==null?Uri.fromFile(file):indexed),false);
+            Track selected=new Track(file.getName(),"Canción importada",indexed==null?Uri.fromFile(file):indexed);
+            selected.reference=Uri.fromFile(file).toString();
+            for(Track track:ui.tracks)if(selected.reference.equals(track.reference)){selected=track;break;}
+            if(karaoke)ui.karaoke.openStage(selected);else ui.open(selected,false);
         });
         done.setNegativeButton("Listo",null).show();
     }
     void exported(File file,Uri indexed){
-        StudioDialog.Builder done=ui.skin.dialog().setTitle("Canción exportada").setMessage("Guardada en\n"+file.getPath())
+        LinearLayout panel=ui.box(1);ui.pad(panel,14);
+        panel.addView(ui.label("Guardada en\n"+file.getPath(),16,ui.skin.text));
+        final StudioDialog[] window=new StudioDialog[1];
+        ui.button(panel,"Guardar en otra carpeta…",()->{window[0].dismiss();exportOriginal(new Track(file.getName(),"",Uri.fromFile(file)));});
+        ui.button(panel,"Añadir una copia a mi biblioteca",()->{window[0].dismiss();receive(indexed!=null?indexed:Uri.fromFile(file));});
+        StudioDialog.Builder done=ui.skin.dialog().setTitle("Canción exportada").setView(panel)
                 .setPositiveButton("Listo",null);
-        done.setNeutralButton("Compartir…",(d,n)->shareExport(file,indexed,false))
-            .setNegativeButton("Bluetooth",(d,n)->shareExport(file,indexed,true)).show();
+        done.setNeutralButton("Compartir…",(d,n)->shareExport(file,indexed));
+        window[0]=done.create();window[0].show();
     }
-    private void shareExport(File file,Uri indexed,boolean bluetooth){
-        if(indexed!=null){if(bluetooth)ui.bluetooth.send(indexed);else share(indexed);return;}
+    private void shareExport(File file,Uri indexed){
+        if(indexed!=null){share(indexed);return;}
         MediaScannerConnection.scanFile(ui.getApplicationContext(),new String[]{file.getPath()},null,(p,uri)->ui.runOnUiThread(()->{
             if(!active())return;
             if(uri==null){ui.toast("El archivo está guardado. Puedes abrirlo desde Mis archivos.");return;}
-            if(bluetooth)ui.bluetooth.send(uri);else share(uri);
+            share(uri);
         }));
     }
     private void share(Uri uri){

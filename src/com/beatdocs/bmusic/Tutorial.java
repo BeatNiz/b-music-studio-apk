@@ -12,10 +12,14 @@ final class Tutorial {
     private static final String POSITION="guide.step", FINISHED="guide.finished", INVITED="guide.invited";
     private final Studio ui;
     private Lesson step;
-    private boolean active,needsDemo;
+    enum Panel {PROFILE_MENU, PROFILE_FORM, EXPORT_MENU}
+    private boolean active,needsDemo,sawProfileForm;
+    boolean exporting(){return at(Lesson.EXPORT) || at(Lesson.EXPORT_AB);}
+    boolean teachingEq(){return at(Lesson.EQ) || at(Lesson.EQ_PROFILE);}
     private LinearLayout banner;
     private TextView caption,body;
     private Button previous,next,demo;
+    private StudioDialog welcome;
     private View target;
     private final Rect bounds=new Rect();
     private final int[] location=new int[2];
@@ -24,18 +28,21 @@ final class Tutorial {
     Tutorial(Studio ui,Bundle state){
         this.ui=ui;
         try{step=Lesson.valueOf(ui.prefs.getString(POSITION,"DEMO"));}
-        catch(IllegalArgumentException e){step=Lesson.DEMO;}
+        catch(IllegalArgumentException e){String old=ui.prefs.getString(POSITION,"");step=("BLUETOOTH".equals(old)||"RECEIVE".equals(old))?Lesson.SETTINGS:Lesson.DEMO;}
         active=state!=null && state.getBoolean("guide.visible");
     }
     void detach(){active=false;target=null;}
     void save(Bundle state){state.putBoolean("guide.visible",active);}
     void offer(Intent intent){
-        if(active || ui.e.playing || ui.prefs.getBoolean(INVITED,false) ||
+        if(active || welcome!=null || ui.e.playing || ui.prefs.getBoolean(INVITED,false) ||
                 !Intent.ACTION_MAIN.equals(intent.getAction()))return;
-        ui.prefs.edit().putBoolean(INVITED,true).apply();
-        ui.skin.dialog().setTitle("Aprende a usar B-Music Studio")
-            .setMessage("Practica con una canción de muestra. La guía señala qué tocar y avanza contigo. Puedes salir y retomarla desde Tutorial.")
-            .setNegativeButton("Ahora no",null).setPositiveButton("Empezar", (d,i)->start(Lesson.DEMO)).show();
+        welcome=ui.skin.dialog().setTitle("Bienvenido a B-Music Studio")
+            .setMessage("Empieza con una canción de muestra. La guía te indicará dónde tocar para escucharla, repetir un fragmento y guardarlo para otro ensayo. También puedes ir directamente a Ecualizador y perfiles o Exportar canciones y fragmentos. Puedes salir y continuar desde Ajustes → Tutorial.")
+            .setNeutralButton("Elegir un tema",(d,i)->{ui.prefs.edit().putBoolean(INVITED,true).apply();topics();})
+            .setNegativeButton("Ahora no",(d,i)->ui.prefs.edit().putBoolean(INVITED,true).apply())
+            .setPositiveButton("Empezar",(d,i)->start(Lesson.DEMO)).create();
+        welcome.setOnDismissListener(d->welcome=null);
+        welcome.show();
     }
     void menu(){
         ui.skin.dialog().setTitle("Tutorial").setItems(new String[]{
@@ -61,16 +68,17 @@ final class Tutorial {
     }
     void restart(){start(Lesson.DEMO);}
     private void start(Lesson lesson){
-        step=lesson;active=true;
-        ui.prefs.edit().putString(POSITION,step.name()).putBoolean(FINISHED,false).apply();
+        step=lesson;active=true;sawProfileForm=false;ui.desk.guideAccess();
+        ui.prefs.edit().putBoolean(INVITED,true).putString(POSITION,step.name()).putBoolean(FINISHED,false).apply();
         render();
     }
     private void pause(){
-        active=false;target=null;
+        active=false;target=null;ui.desk.guideAccess();
         if(banner!=null)banner.setVisibility(View.GONE);
         ui.desk.root.invalidate();
-        ui.toast("Guía en pausa. Toca Tutorial para continuar.");
+        ui.toast("Guía en pausa. Abre Ajustes → Tutorial para continuar.");
     }
+    boolean active(){return active;}
     boolean back(){if(!active)return false;menu();return true;}
     boolean at(Lesson lesson){return active && step==lesson;}
     private boolean demoReady(){return ui.e.prepared && ui.e.track!=null && ui.e.track.uri==null;}
@@ -88,10 +96,10 @@ final class Tutorial {
     }
     private void advance(){
         if(step.ordinal()+1<STEPS.length){start(STEPS[step.ordinal()+1]);return;}
-        active=false;target=null;banner.setVisibility(View.GONE);ui.desk.root.invalidate();
+        active=false;target=null;ui.desk.guideAccess();banner.setVisibility(View.GONE);ui.desk.root.invalidate();
         ui.prefs.edit().putBoolean(FINISHED,true).remove(POSITION).apply();step=Lesson.DEMO;
         ui.desk.root.post(()->{if(!ui.isFinishing())ui.skin.dialog().setTitle("Fin del recorrido")
-            .setMessage("Ya puedes elegir tu propia canción. Desde Tutorial puedes volver a practicar cualquier tema.")
+            .setMessage("Ya puedes elegir tu propia canción. Desde Ajustes → Tutorial puedes volver a practicar cualquier tema.")
             .setNegativeButton("Ver temas",(d,i)->topics()).setPositiveButton("Listo",null).show();});
     }
     private void createBanner(){
@@ -118,18 +126,25 @@ final class Tutorial {
         banner.setVisibility(View.VISIBLE);
         caption.setText("Tutorial "+(step.ordinal()+1)+"/"+STEPS.length+"  ·  "+step.title);
         boolean saved=step==Lesson.SAVE && ui.e.track!=null && ui.prefs.getBoolean("star"+ui.e.track.key,false);
+        boolean countReady=step==Lesson.COUNT_IN && !needsDemo && ui.e.countBeforeLoop;
         String instruction=step.instruction;
+        if(countReady)instruction="La cuenta ya está activada. Toca Siguiente para escuchar el fragmento.";
         if(needsDemo && step!=Lesson.DEMO)instruction="Toca Abrir demo para preparar la muestra y practicar este paso.";
         else if(saved)instruction="Esta canción ya está en tu repertorio. Toca Siguiente para encontrarla en la biblioteca.";
         else if(step==Lesson.PLAY && ui.e.playing)instruction="Toca Pausar y después Reproducir para probar el control de escucha.";
+        boolean inKaraoke=ui.karaoke.panel!=null && !needsDemo;
+        if(inKaraoke)instruction=step==Lesson.KARAOKE?
+                "En Letra puedes importar o sincronizar las palabras. Pantalla de canto amplía la letra. Toca Reproductor para continuar el recorrido.":
+                "Toca Reproductor para volver al ensayo y seguir con este paso.";
         body.setText(instruction);
         previous.setEnabled(step.ordinal()>0);
-        next.setText(saved || (step==Lesson.STOP&&!ui.e.playing)?"Siguiente":"Saltar");
+        next.setText(countReady || saved || (step==Lesson.STOP&&!ui.e.playing)?"Siguiente":"Saltar");
         demo.setVisibility(needsDemo?View.VISIBLE:View.GONE);
+        if(step.library() && ui.desk.wide())ui.desk.collapsed=false;
         ui.desk.pane(!step.library());
-        target=needsDemo?demo:control();
+        target=needsDemo?demo:inKaraoke?ui.desk.tabPlayer:control();
         if(target!=null){
-            final View v=target;
+            target=ui.desk.revealControl(target);final View v=target;
             v.post(()->{if(v==target && active){Rect r=new Rect(0,0,v.getWidth(),v.getHeight());v.requestRectangleOnScreen(r,true);ui.desk.root.invalidate();}});
         }
         ui.desk.root.invalidate();
@@ -146,6 +161,10 @@ final class Tutorial {
             case ORIGINAL:return ui.tone;
             case START:return d.pointA;
             case END:return d.pointB;
+            case COUNT_IN:return d.loopCount;
+            case SAVE_FRAGMENT:case OPEN_FRAGMENT:return d.fragments;
+            case TRACK_MENU:return ui.list;
+            case KARAOKE:return d.karaoke;
             case REPEAT:case RELEASE:return ui.loop;
             case SEARCH:return d.search;
             case CLEAR:return d.filterSummary.isShown()?d.filterSummary:d.all;
@@ -155,12 +174,11 @@ final class Tutorial {
             case LISTS:return d.lists;
             case BEAT:return d.metronome;
             case MARKS:case WAVE:case OPTIONS:return d.options;
-            case EQ:return ui.eqButton;
+            case EQ:case EQ_PROFILE:return ui.eqButton;
             case IMPORT:return d.importSong;
-            case EXPORT:return d.exportSong;
+            case EXPORT:case EXPORT_AB:return d.options;
             case MIX:return d.mix;
             case VOICE:return d.voice;
-            case BLUETOOTH:case RECEIVE:return d.bluetooth;
             case SETTINGS:return d.preferences;
             default:return null;
         }
@@ -171,14 +189,36 @@ final class Tutorial {
         ring.setStyle(Paint.Style.STROKE);ring.setStrokeWidth(ui.dp(3));ring.setColor(ui.skin.accent);
         canvas.drawRect(bounds.left+2,bounds.top+2,bounds.right-2,bounds.bottom-2,ring);
     }
-    String hint(Lesson dialog){
-        if(!active || dialog==null || needsDemo)return null;
+    String hint(Lesson dialog,Panel panel){
+        if(!active || needsDemo)return null;
+        if(at(Lesson.EQ_PROFILE)){
+            if(panel==Panel.PROFILE_MENU)return "Toca Guardar perfil con nombre… Si ya tienes uno, Vincular un perfil guardado… permite reutilizarlo con otra canción.";
+            if(panel==Panel.PROFILE_FORM){
+                sawProfileForm=true;
+                return "Ponle un nombre y deja marcada Asociar a esta canción para recuperar la curva al volver. Puedes tocar Cancelar para probar sin guardarla. Después cierra el ecualizador con Listo.";
+            }
+            if(dialog==Lesson.EQ){
+                sawProfileForm=false;
+                return "Toca Perfiles por canción y luego Guardar perfil con nombre… Si después modificas una banda vinculada, el cambio quedará solo en esta canción.";
+            }
+        }
+        if(exporting()){
+            if(panel==Panel.EXPORT_MENU)return at(Lesson.EXPORT)?
+                    "Elige Canción con velocidad y tono actuales · WAV. Pista de audio original guarda el archivo de origen.":
+                    "Elige Fragmento A–B · WAV para guardar solo el pasaje marcado.";
+            if(dialog==step)return step.tip;
+        }
+        if(dialog==null)return null;
         if(dialog==step || (dialog==Lesson.SLOW && step==Lesson.NORMAL))return step.guidedVisit()?step.tip+" Cierra el panel para continuar.":step.tip;
-        if(dialog==Lesson.OPTIONS && (step==Lesson.MARKS || step==Lesson.WAVE))return step.instruction;
-        if(dialog==Lesson.BLUETOOTH && step==Lesson.RECEIVE)return "Toca Recibir una pista para ver cómo aceptar un archivo.";
+        if(dialog==Lesson.OPTIONS && (step==Lesson.MARKS || step==Lesson.WAVE || exporting()))return step.instruction;
         return null;
     }
+    Lesson visit(Lesson dialog){
+        if(dialog==Lesson.EQ && at(Lesson.EQ_PROFILE))return Lesson.EQ_PROFILE;
+        return dialog!=null && at(dialog)?dialog:null;
+    }
     void visitClosed(Lesson visited){
+        if(visited==Lesson.EQ_PROFILE && sawProfileForm && !ui.isFinishing()){done(visited);return;}
         if(visited!=null && visited.guidedVisit() && !ui.isFinishing())done(visited);
     }
 }

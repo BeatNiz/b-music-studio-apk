@@ -26,25 +26,24 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         ui.e.pause();
         LinearLayout panel=ui.box(1);ui.pad(panel,12);
         panel.addView(ui.label("Elige las pistas que quieres escuchar juntas. Usa archivos WAV de 16 bits que empiecen en el mismo punto.",15,ui.skin.muted));
+        StudioPanel channels=new StudioPanel(ui);panel.addView(channels);
         for(int i=0;i<2;i++){
             final int lane=i;
             resolveSelection(i);
             volume[i]=ui.prefs.getInt("vol"+i,50);pan[i]=ui.prefs.getInt("pan"+i,0);
             muted[i]=ui.prefs.getBoolean("mute"+i,false);solo[i]=ui.prefs.getBoolean("solo"+i,false);
-            LinearLayout lanePanel=ui.box(1);ui.pad(lanePanel,10);
-            lanePanel.setBackgroundDrawable(ui.skin.shape(ui.skin.soft,ui.skin.line,10));
-            LinearLayout.LayoutParams laneSpace=new LinearLayout.LayoutParams(-1,-2);laneSpace.topMargin=ui.dp(8);
-            panel.addView(lanePanel,laneSpace);
-            LinearLayout row=ui.box(0);lanePanel.addView(row);
-            select[i]=ui.button(row,caption(i),()->choose(lane));
+            LinearLayout lanePanel=channels.section(i==0?channels.left:channels.right,"Pista "+(i+1),R.drawable.ic_wave);
+            select[i]=channels.action(lanePanel,caption(i),()->choose(lane));
             select[i].setMaxLines(2);select[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
-            select[i].setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-            CheckBox mute=new CheckBox(ui.skin.context),alone=new CheckBox(ui.skin.context);row.addView(mute);row.addView(alone);
+            LinearLayout row=ui.box(0);lanePanel.addView(row);
+            CheckBox mute=new CheckBox(ui.skin.context),alone=new CheckBox(ui.skin.context);row.addView(mute,new LinearLayout.LayoutParams(0,-2,1));row.addView(alone,new LinearLayout.LayoutParams(0,-2,1));
+            mute.setMinimumHeight(ui.dp(48));alone.setMinimumHeight(ui.dp(48));
             mute.setText("Silencio");alone.setText("Solo");mute.setChecked(muted[i]);alone.setChecked(solo[i]);
             mute.setOnCheckedChangeListener((v,on)->{muted[lane]=on;update();});
             alone.setOnCheckedChangeListener((v,on)->{solo[lane]=on;update();});
             slider(lanePanel,"Volumen",100,volume[i],value->{volume[lane]=value;update();},false);
-            slider(lanePanel,"Balance",200,pan[i]+100,value->{pan[lane]=value-100;update();},true);
+            SeekBar balance=slider(lanePanel,"Balance",200,pan[i]+100,value->{pan[lane]=value-100;update();},true);
+            channels.action(lanePanel,"Centrar balance",()->balance.setProgress(100));
         }
         update();state=ui.label("",15,ui.skin.accent);panel.addView(state);
         LinearLayout actions=ui.box(0);panel.addView(actions);
@@ -52,7 +51,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         ui.skin.button(preview,Skin.GOLD,0,Skin.INK,24);ui.skin.icon(preview,R.drawable.ic_play);
         export=ui.button(actions,"Exportar WAV",()->start(true));
         ScrollView scroll=new ScrollView(ui);scroll.addView(panel);
-        dialog=ui.skin.dialog().lesson(Lesson.MIX).setTitle("Mezclador de dos pistas").setView(scroll).setNegativeButton("Cerrar",null).create();
+        dialog=ui.skin.dialog().workspace(R.drawable.ic_mix).lesson(Lesson.MIX).setTitle("Mezclador de dos pistas").setView(scroll).setNegativeButton("Cerrar",null).create();
         dialog.setOnDismissListener(d->{stop();});dialog.show();
     }
     void libraryChanged(){
@@ -69,19 +68,24 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
     private boolean unavailable(int i){return stems[i]==null && !ui.prefs.getString("stem"+i,"").isEmpty();}
     String caption(int i){
         String label=stems[i]!=null?stems[i].title:unavailable(i)?"Pista no disponible":"Elegir archivo";
-        return "Pista "+(i+1)+" · "+label;
+        return label;
+    }
+    private String level(String label,int value,boolean balance){
+        if(!balance)return label+" · "+value+" %";
+        return value==100?"Balance · Centro":(value<100?"Izq. ":"Der. ")+Math.abs(value-100)+" %";
     }
     interface Change{void set(int value);}
-    void slider(LinearLayout panel,String name,int max,int initial,Change action,boolean centered){
+    SeekBar slider(LinearLayout panel,String name,int max,int initial,Change action,boolean centered){
         LinearLayout row=ui.box(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);panel.addView(row);
-        TextView text=ui.label(name+" "+(centered?initial-100:initial),14,ui.skin.text);
-        row.addView(text,new LinearLayout.LayoutParams(ui.dp(110),-2));
-        SeekBar s=new StudioSlider(ui,false);s.setContentDescription(name);s.setMax(max);s.setProgress(initial);
+        TextView text=ui.label(level(name,initial,centered),14,ui.skin.text);
+        row.addView(text,new LinearLayout.LayoutParams(ui.dp(124),-2));
+        StudioSlider s=new StudioSlider(ui,false);s.setContentDescription(name);s.setMax(max);s.setProgress(initial);
+        if(centered)s.setNeutral(max/2);
         row.addView(s,new LinearLayout.LayoutParams(0,ui.dp(48),1));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int value,boolean user){if(user){text.setText(name+" "+(centered?value-100:value));action.set(value);}}
+            public void onProgressChanged(SeekBar bar,int value,boolean user){text.setText(level(name,value,centered));action.set(value);}
             public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
-        });
+        });return s;
     }
     void choose(int lane){
         java.util.ArrayList<Track> files=new java.util.ArrayList<Track>();
@@ -114,18 +118,23 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
         if(busy)return;
         if(unavailable(0)||unavailable(1)){state.setText("Una pista no está disponible. Reconéctala o elige Vacía en ese canal.");return;}
         if(stems[0]==null && stems[1]==null){state.setText("Elige al menos una pista WAV.");return;}
+        final Track[] input=stems.clone();
+        if(render)Edition.choose(ui,input,edition->startMix(input,true,edition));else startMix(input,false,null);
+    }
+    private void startMix(Track[] input,boolean render,Edition edition){
+        if(busy)return;
         if(!render && ui.e.audio.requestAudioFocus(this,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)return;
-        final Track[] input=stems.clone(); final int exportGains=gains;stopped=false;busy=true;
+        final int exportGains=gains;stopped=false;busy=true;
         for(Button b:select)b.setEnabled(false);
         preview.setText("Detener");ui.skin.icon(preview,R.drawable.ic_stop);export.setEnabled(false);state.setText(render?"Guardando WAV…":"Reproduciendo");
-        TempoStream.worker.execute(()->mix(input,render,exportGains));
+        TempoStream.worker.execute(()->mix(input,render,exportGains,edition));
     }
 
     static int sample(byte[] data,int frame,int channel,int channels){
         int i=2*(frame*channels+(channels==1?0:channel));
         return (data[i]&255)|(data[i+1]<<8);
     }
-    void mix(Track[] input,boolean render,int exportGains){
+    void mix(Track[] input,boolean render,int exportGains,Edition edition){
         final int block=1024; int rate=0,empty=0;long submitted=0;boolean playing=false,depleted=false;
         WaveFile.Reader[] wav=new WaveFile.Reader[2];
         WaveFile.Writer file=null;AudioTrack out=null;
@@ -140,7 +149,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
             for(int i=0;i<2;i++)if(wav[i]!=null)lanes[i]=new MixInput(wav[i],rate);
             byte[][] data={new byte[block*4],new byte[block*4]};
             short[] output=new short[block*2];byte[] bytes=new byte[block*4];
-            if(render)file=new WaveFile.Writer(ui,"Mezcla",rate,2);
+            if(render)file=new WaveFile.Writer(ui,"Mezcla",rate,2,edition==null?null:ui.files.exportStage());
             else{
                 int buffer=Math.max(Math.max(16384,rate),AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT));
                 buffer=(buffer+3)&~3;
@@ -171,7 +180,7 @@ final class Mixer implements AudioManager.OnAudioFocusChangeListener {
                 }
                 submitted+=length;
             }
-            if(!stopped && render){file.finish();message="Guardado en "+file.target;}
+            if(!stopped && render){file.finish();if(edition!=null){final java.io.File stage=file.target;ui.runOnUiThread(()->{if(ui.isFinishing()||ui.isDestroyed())stage.delete();else ui.files.saveEdition(stage,edition.track.title+" - mezcla.wav",edition.track.reference,edition,"Modificadas");});message="Mezcla preparada";}else {Track source=input[0]!=null?input[0]:input[1];if(source!=null)Versions.saved(ui,source.reference,file.target);message="Guardado en "+file.target;}}
             if(!stopped && !render){
                 if(!playing){out.play();playing=true;}
                 while(!stopped && (out.getPlaybackHeadPosition()&0xffffffffL)<submitted)Thread.sleep(15);

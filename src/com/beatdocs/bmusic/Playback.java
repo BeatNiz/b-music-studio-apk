@@ -37,7 +37,16 @@ final class Playback implements Engine.Listener {
 
     static Playback get(Context c){if(shared==null)shared=new Playback(c.getApplicationContext());return shared;}
     Playback(Context context){app=context;engine=new Engine(context,this);prefs=app.getSharedPreferences("practice",0);beat=new SongMetronome(engine,prefs);setLibrary(Collections.singletonList(Track.demo()));}
-    final Runnable loop=new Runnable(){public void run(){if(engine.repeatAB&&engine.playing){engine.tick();h.postDelayed(this,60);}}};
+    final Runnable loop=new Runnable(){public void run(){if(engine.repeatAB&&engine.playing&&!engine.counting){engine.tick();scheduleLoop();}}};
+    private void scheduleLoop(){
+        h.removeCallbacks(loop);
+        if(engine.playing&&engine.repeatAB&&!engine.counting){
+            int remaining=engine.b-engine.pos();
+            h.postDelayed(loop,Math.max(30,Math.min(500,remaining*100L/engine.speed)));
+        }
+    }
+    public int beatVolume(){return beat.volume();}
+    public int beatTempo(){return beat.map==null?beat.bpm:beat.map.tempoAt(engine.repeatAB?engine.a:engine.pos());}
     void open(Track t,boolean startPlaying){
         beat.load(t);
         engine.open(t,prefs.getInt("A"+t.key,0),prefs.getInt("B"+t.key,0),startPlaying);
@@ -47,17 +56,15 @@ final class Playback implements Engine.Listener {
     public void ready(){
         String key=engine.track.key;
         engine.setTransform(prefs.getInt("speed"+key,100),prefs.getInt("tone"+key,0),prefs.getInt("fine"+key,0));
-        int eq=prefs.getInt("eq",-1);
         if(engine.eq!=null)try{
-            if(eq==-2)Studio.restoreBands(engine.eq,prefs);
-            else if(eq>=0&&eq<engine.eq.getNumberOfPresets()){engine.eq.usePreset((short)eq);engine.eq.setEnabled(true);}
-        }catch(RuntimeException ignored){}
+            if(!new EqProfiles(prefs,engine.track).restore(engine.eq))EqualizerPanel.restore(engine.eq,prefs);
+        }catch(RuntimeException unavailable){}
         if(screen!=null)screen.ready();
     }
-    public void clockChanged(){beat.resync();}
+    public void clockChanged(){beat.resync();scheduleLoop();}
     public void changed(){
         beat.refresh();
-        h.removeCallbacks(loop);if(engine.playing&&engine.repeatAB)h.postDelayed(loop,60);
+        scheduleLoop();
         if(screen!=null)screen.changed();
         if(announced!=engine.playing){
             announced=engine.playing;Intent intent=new Intent(app,PlayerService.class);
@@ -65,17 +72,35 @@ final class Playback implements Engine.Listener {
         }else if(announced&&PlayerService.active!=null)PlayerService.active.refresh();
     }
     public void error(String text){changed();if(screen!=null)screen.error(text);}
-    public void completed(){advance(false);}
+    public void completed(){if(screen!=null && screen.vocal.karaokeTake){screen.vocal.playbackEnded();return;}advance(false);}
+    private List<Track> queueTracks(){
+        String name=prefs.getString("queue","");
+        if(name.isEmpty())return library;
+        try{return available(new JSONObject(prefs.getString("playlists","{}")).optJSONArray(name));}
+        catch(JSONException invalid){return Collections.emptyList();}
+    }
+    private List<Track> manualQueue(){
+        List<Track> tracks=queueTracks();
+        return engine.track==null || tracks.contains(engine.track)?tracks:library;
+    }
+    boolean canChangeTrack(){
+        List<Track> tracks=manualQueue();
+        return !tracks.isEmpty() && (tracks.size()>1 || !tracks.contains(engine.track));
+    }
+    void changeTrack(int direction){
+        List<Track> tracks=manualQueue();int count=tracks.size();
+        if(count==0)return;
+        int index=tracks.indexOf(engine.track);
+        if(count==1 && index==0)return;
+        int target=index<0?(direction>0?0:count-1):Math.floorMod(index+direction,count);
+        open(tracks.get(target),engine.playing || (!engine.prepared && engine.autoStart));
+    }
     void advance(boolean manual){
         Track current=engine.track;if(current==null)return;
         int mode=prefs.getInt("order",0);
         if(!manual&&mode==0)return;
         if(!manual&&mode==2){engine.seek(0);engine.play();return;}
-        List<Track> items=library;String active=prefs.getString("queue","");
-        if(active.length()>0){
-            try{items=available(new JSONObject(prefs.getString("playlists","{}")).optJSONArray(active));}
-            catch(JSONException ignored){return;}
-        }
+        List<Track> items=queueTracks();
         if(items.isEmpty())return;int at=items.indexOf(current);if(at<0)return;
         int n=items.size();int next=mode==4&&n>1?(at+1+new Random().nextInt(n-1))%n:at+1;
         if(!manual&&next==n&&mode==1)return;open(items.get(next%n),true);

@@ -1,0 +1,19 @@
+B-Music Studio — procesamiento en Android
+
+Separación musical: Open-Unmix HQ (UMXHQ), Inria y colaboradores.
+Pesos originales y licencia MIT: https://zenodo.org/records/3370489
+Implementación y autores: https://github.com/sigsep/open-unmix-pytorch
+BMS usa una conversión cuantizada de los modelos de voz, bajo y batería.
+Motor de inferencia: Microsoft ONNX Runtime 1.23.2, licencia MIT.
+https://github.com/microsoft/onnxruntime
+
+Entorno de Python, QuickJS y ejecutables FFmpeg para ARM64:
+https://github.com/deniscerri/youtubedl-android
+Distribución Android 0.19.0 en Maven Central.
+FFmpeg: https://ffmpeg.org/
+Extractor: https://github.com/yt-dlp/yt-dlp (2026.11.23).
+Componentes JavaScript: https://github.com/yt-dlp/ejs (0.8.0).
+
+Los avisos de los modelos y motores se incluyen en native_audio/licenses.
+Los paquetes Python conservan sus avisos de distribución dentro de engine.zip.
+

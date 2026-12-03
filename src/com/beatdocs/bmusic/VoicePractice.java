@@ -17,18 +17,21 @@ final class VoicePractice {
     private boolean achieved;
     private StudioDialog dialog;
     private TextView feedback;
-    private Button pitch,octave,listen,sing;
+    private Button pitch,octave,listen,sing,lower,higher;
     private MediaPlayer reference;
 
     VoicePractice(Vocal vocal){
         this.vocal=vocal;ui=vocal.ui;
         target=Math.max(36,Math.min(83,ui.prefs.getInt(TARGET,60)));
     }
+    boolean visible(){return dialog!=null && dialog.isShowing();}
     void show(){
         LinearLayout panel=ui.box(1);ui.pad(panel,14);
         panel.addView(ui.label("Elige una nota cómoda. Escúchala y después intenta sostenerla durante un segundo.",16,ui.skin.text));
         LinearLayout row=ui.box(0);panel.addView(row);
         pitch=ui.button(row,"",()->choose(false));octave=ui.button(row,"",()->choose(true));
+        LinearLayout steps=ui.box(0);panel.addView(steps);
+        lower=ui.button(steps,"Bajar un semitono",()->step(-1));higher=ui.button(steps,"Subir un semitono",()->step(1));
         feedback=ui.label("",20,Skin.PAPER);feedback.setBackgroundDrawable(ui.skin.shape(Skin.HERO,0,10));
         ui.pad(feedback,14);panel.addView(feedback);
         listen=ui.button(panel,"Escuchar el piano",this::playReference);
@@ -36,13 +39,17 @@ final class VoicePractice {
             if(vocal.running){vocal.halt();return;}
             firstGood=-1;achieved=false;
             feedback.setText("Canta "+name()+" con una vocal que te resulte cómoda.");
-            vocal.start(false,false,this);controls();
+            vocal.start(false,this);controls();
         });
         ui.skin.button(sing,Skin.GOLD,0,Skin.INK,10);
         panel.addView(ui.label("Piano Yamaha C5 · Salamander Grand Piano, Alexander Holm (CC BY 3.0).",13,ui.skin.muted));
         updateTarget();
         dialog=ui.skin.dialog().setTitle("Practicar entonación").setView(panel).setNegativeButton("Cerrar",null).create();
         dialog.setOnDismissListener(d->{stopReference();vocal.halt();});dialog.show();
+    }
+    private void step(int offset){
+        target=Math.max(36,Math.min(83,target+offset));ui.prefs.edit().putInt(TARGET,target).apply();
+        updateTarget();playReference();
     }
     String name(){return Vocal.NAMES[target%12]+(target/12-1);}
     private void choose(boolean range){
@@ -60,7 +67,7 @@ final class VoicePractice {
     private double hz(){return 440*Math.pow(2,(target-69)/12.0);}
     private void controls(){
         boolean idle=reference==null && !vocal.running;
-        pitch.setEnabled(idle);octave.setEnabled(idle);listen.setEnabled(idle);
+        lower.setEnabled(idle && target>36);higher.setEnabled(idle && target<83);pitch.setEnabled(idle);octave.setEnabled(idle);listen.setEnabled(idle);
         sing.setEnabled(reference==null);sing.setText(vocal.running?"Detener práctica":"Cantar la nota");
     }
     private void playReference(){

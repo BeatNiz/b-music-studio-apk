@@ -16,7 +16,8 @@ final class Practice {
     long firstTap,lastTap;
     int taps;
     TempoStream export;Waveform overview;
-    Practice(Studio studio){ui=studio;}
+    final Fragments fragments;
+    Practice(Studio studio){ui=studio;fragments=new Fragments(studio);}
     String key(String type){return type+ui.e.track.key;}
     void load(){
         cancelDetection();if(rhythmPanel!=null){rhythmPanel.dismiss();rhythmPanel=null;}overview=null;cues.clear();lastCue=-2;lyric.setText("");lyric.setVisibility(android.view.View.GONE);firstTap=lastTap=0;taps=0;
@@ -87,11 +88,9 @@ final class Practice {
         else if(requested==100)ui.tutorial.done(Lesson.NORMAL);
     }
     StudioDialog countdown;
-    ToneGenerator cueTone;
     Runnable countStep;
     void cancelCount(){
         if(countStep!=null){h.removeCallbacks(countStep);countStep=null;}
-        if(cueTone!=null){cueTone.release();cueTone=null;}
         if(countdown!=null){StudioDialog d=countdown;countdown=null;d.dismiss();}
     }
     void countIn(){
@@ -99,11 +98,10 @@ final class Practice {
         countdown=ui.skin.dialog().setTitle("Entrada de cuatro pulsos")
             .setMessage("4").setNegativeButton("Cancelar",(d,i)->cancelCount()).create();
         countdown.setOnCancelListener(d->cancelCount());countdown.show();
-        try{cueTone=new ToneGenerator(AudioManager.STREAM_MUSIC,55);}catch(RuntimeException ignored){}
         countStep=new Runnable(){int left=4;public void run(){
             if(left==0){cancelCount();ui.e.play();return;}
-            countdown.setMessage(""+left--);if(cueTone!=null)cueTone.startTone(ToneGenerator.TONE_PROP_BEEP,28);
-            h.postDelayed(this,6000000L/(ui.playback.beat.bpm*ui.e.speed));
+            countdown.setMessage(""+left--);ui.e.click(ui.playback.beat.volume());
+            h.postDelayed(this,6000000L/(ui.playback.beatTempo()*ui.e.speed));
         }};h.post(countStep);
     }
     TempoStream detection;
@@ -113,22 +111,29 @@ final class Practice {
         if(analysisPanel!=null){analysisPanel.dismiss();analysisPanel=null;}
     }
     void detect(final Track track,final boolean turnOn,final Runnable refresh){
+        detect(track,turnOn,refresh,false);
+    }
+    void detect(final Track track,final boolean turnOn,final Runnable refresh,boolean followSong){
         cancelDetection();
         ui.e.pause();
-        final Waveform sample=new Waveform(ui.e.duration());
+        final TempoDetector tracker=new TempoDetector();
         analysisPanel=ui.skin.dialog().setTitle("Detectar tempo")
-            .setMessage("Escuchando los primeros 45 segundos de la pista…")
+            .setMessage("Buscando un pulso que se repita en varias partes de la canción…")
             .setNegativeButton("Cancelar",(d,i)->cancelDetection()).create();
-        analysisPanel.setOnCancelListener(d->cancelDetection());analysisPanel.show();
+        analysisPanel.setOnCancelListener(d->cancelDetection());
+        final StudioDialog pending=analysisPanel;
+        h.postDelayed(()->{if(analysisPanel==pending && !ui.isFinishing())pending.show();},160);
         detection=new TempoStream(ui,track,100,0,0,0,0,(job,error)->{
             if(detection!=job)return;
             detection=null;analysisPanel.dismiss();analysisPanel=null;
             if(!track.equals(ui.e.track)||ui.isFinishing())return;
-            int tempo=error==null?sample.estimate():0;
-            if(tempo>0){
-                ui.playback.beat.setGrid(tempo,sample.phase(tempo));
+            if(error!=null){refresh.run();ui.toast(error);return;}
+            TempoDetector.Grid grid=tracker.result;
+            if(grid!=null || job.detectedPulses!=null){
+                if(job.detectedPulses!=null)ui.playback.beat.setDetected(job.detectedPulses);
+                else ui.playback.beat.setGrid(grid.bpm,grid.origin);
                 if(turnOn)ui.playback.beat.enable(true);
-                refresh.run();ui.desk.update();ui.toast("Tempo estimado · "+tempo+" BPM");
+                refresh.run();ui.desk.update();ui.toast(job.detectedPulses!=null?"Pulsos de la canción guardados":"Tempo detectado · "+grid.bpm+" BPM");
             }else{
                 refresh.run();
                 ui.skin.dialog().setTitle("Marca el tempo a mano")
@@ -136,7 +141,8 @@ final class Practice {
                     .setPositiveButton("Entendido",null).show();
             }
         });
-        detection.analysis=sample;detection.analysisSeconds=45;detection.start();
+        detection.neuralStarted=()->{if(analysisPanel==pending)pending.setMessage("Analizando las negras de la canción en esta tablet…");};
+        detection.detector=tracker;detection.neuralOnly=followSong;detection.start();
     }
     void rhythm(){
         final SongMetronome beat=ui.playback.beat;
@@ -147,19 +153,27 @@ final class Practice {
         TextView value=ui.label("",21,ui.skin.accent);p.addView(value);
         Runnable refresh=()->{
             on.setChecked(beat.enabled);
-            String tempo=beat.bpm+" BPM";
+            String tempo=beat.map==null?beat.bpm+" BPM":beat.bpm+" BPM de referencia · clic en los pulsos detectados";
             if(ui.e.speed!=100)tempo+=" · a esta velocidad, "+Math.round(beat.bpm*ui.e.speed/100f)+" BPM";
             value.setText(beat.known?tempo:"Tempo por determinar");
         };
         refresh.run();
+        Button volume=ui.button(p,"Volumen del clic · "+beat.volume()+" %",()->{});
+        volume.setOnClickListener(v->range("Volumen del clic (%)",0,100,beat.volume(),n->{
+            beat.sound(n,beat.division());volume.setText("Volumen del clic · "+n+" %");
+        }));
+        String[] figures={"Negras · un clic por pulso","Corcheas · dos clics por pulso"};
+        Button figure=ui.button(p,figures[beat.division()-1],()->{});
+        figure.setOnClickListener(v->ui.skin.dialog().setTitle("Figura del metrónomo").setSingleChoiceItems(figures,beat.division()-1,(d,i)->{
+            beat.sound(beat.volume(),i+1);figure.setText(figures[i]);d.dismiss();
+        }).show());
         if(!beat.known)p.addView(ui.label("Activar el pulso por primera vez pausa la pista para detectar su tempo.",14,ui.skin.muted));
         on.setOnClickListener(v->{
             if(!beat.known){on.setChecked(false);detect(track,true,refresh);return;}
             beat.enable(on.isChecked());ui.desk.update();
         });
-        if(track.uri==null){
-            ui.button(p,"Usar tempo original · 96 BPM",()->{beat.setGrid(96,0);refresh.run();ui.desk.update();});
-        }else ui.button(p,"Detectar tempo (pausa la canción)",()->detect(track,false,refresh));
+        ui.button(p,"Detectar tempo (pausa la canción)",()->detect(track,false,refresh));
+        ui.button(p,"Seguir las negras de la canción",()->detect(track,true,refresh,true));
         ui.button(p,"Elegir pulsos por minuto",()->range("Pulsos por minuto",35,240,beat.bpm,n->{
             if(track.equals(ui.e.track)){beat.setGrid(n,beat.anchor);refresh.run();ui.desk.update();}
         }));
@@ -180,18 +194,45 @@ final class Practice {
         rhythmPanel=ui.skin.dialog().lesson(Lesson.BEAT).setTitle("Metrónomo").setView(p).setPositiveButton("Listo",null).create();
         rhythmPanel.setOnDismissListener(d->{if(d==rhythmPanel)rhythmPanel=null;});rhythmPanel.show();
     }
-    void export(){
-        final Engine e=ui.e;e.pause();
-        StudioDialog dialog=ui.skin.dialog().setTitle("Exportando práctica a WAV").setMessage("Se guarda la canción completa con el tempo y el tono actuales en Music/B-Music Studio.")
+    void export(){export(false);}
+    void export(boolean fragment){
+        final Track selected=ui.e.track;
+        if(selected==null || !ui.e.prepared)return;
+        ExportEqualizer curve=ExportEqualizer.capture(ui.e.eq);
+        LinearLayout box=ui.box(1);ui.pad(box,16);
+        CheckBox apply=new CheckBox(ui.skin.context);apply.setText("Aplicar ecualizador");
+        apply.setTextColor(ui.skin.text);apply.setMinHeight(ui.dp(48));apply.setEnabled(curve!=null);
+        box.addView(apply);
+        String detail=curve==null?"El ecualizador no está disponible para esta pista.":
+                curve.flat?"La curva actual es plana (0 dB).":"Usa las bandas y ganancias del ecualizador de escucha.";
+        box.addView(ui.label(detail,15,ui.skin.muted));
+        ui.skin.dialog().lesson(fragment?Lesson.EXPORT_AB:Lesson.EXPORT).setTitle(fragment?"Exportar fragmento A–B":"Exportar canción completa").setView(box)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,i)->{
+                if(ui.e.track!=selected || !ui.e.prepared){ui.toast("Vuelve a elegir la pista.");return;}
+                ExportEqualizer filter=apply.isChecked()?curve:null;
+                Edition.choose(ui,new Track[]{selected},edition->{
+                    if(ui.e.track==selected && ui.e.prepared)export(fragment,edition,filter);
+                    else ui.toast("Vuelve a elegir la pista.");
+                });
+            }).show();
+    }
+    private void export(boolean fragment,Edition edition,ExportEqualizer filter){
+        final Engine e=ui.e;
+        if(export!=null){ui.toast("Hay una práctica en preparación.");return;}
+        e.pause();
+        final String source=e.track.reference;
+        final String name=e.track.title.replace('/','_')+(fragment?" - fragmento":" - práctica")+(filter==null?"":" - EQ")+".wav";
+        final java.io.File stage=ui.files.exportStage();
+        StudioDialog dialog=ui.skin.dialog().setTitle("Preparando WAV").setMessage(fragment?"Se guarda el tramo "+Studio.time(e.a)+" – "+Studio.time(e.b)+" con la velocidad y el tono actuales.":"Se guarda la canción completa con el tempo y el tono actuales. Se añadirá a Modificadas.")
                 .setNegativeButton("Cancelar",(d,i)->cancelExport()).create();
         dialog.setOnCancelListener(d->cancelExport());dialog.show();
-        export=new TempoStream(ui,e.track,e.speed,e.semitones,e.cents,0,0,(job,error)->{
-            if(job!=export)return;export=null;dialog.dismiss();
-            if(ui.isFinishing())return;
-            if(error==null && job.savedFile!=null)ui.files.exported(job.savedFile,null);
+        export=new TempoStream(ui,e.track,e.speed,e.semitones,e.cents,fragment?e.a:0,0,(job,error)->{
+            if(job!=export){stage.delete();return;}export=null;dialog.dismiss();
+            if(ui.isFinishing()){stage.delete();return;}
+            if(error==null && job.savedFile!=null)ui.files.saveEdition(job.savedFile,name,source,edition,fragment?"Fragmentos":"Modificadas");
             else ui.skin.dialog().setMessage(error!=null?error:"No se pudo guardar el WAV.").setPositiveButton("Listo",null).show();
         });
-        export.exporting=true;export.start();
+        export.exportCurve=filter;export.cacheTarget=stage;export.endMs=fragment?e.b:0;export.exporting=true;export.start();
     }
     void cancelExport(){if(export!=null){export.cancel();export=null;}}
     void waveform(){
@@ -207,9 +248,11 @@ final class Practice {
         });export.analysis=data;export.start();
     }
     void options(){
-        ui.skin.dialog().lesson(Lesson.OPTIONS).setTitle("Más opciones de práctica").setItems(new String[]{
+        java.util.ArrayList<String> entries=new java.util.ArrayList<>(java.util.Arrays.asList(
             "Secciones y letras","Guardar velocidad y tono de esta canción","Entrar tras cuatro pulsos",
-            "Ver forma de onda y estimar el pulso","Ajustar afinación fina","Exportar práctica a WAV"},(d,i)->{
+            "Ver forma de onda y estimar el pulso","Ajustar afinación fina"));
+        if(DisplayOption.EXPORT.enabled(ui)||ui.tutorial.exporting())entries.add("Exportar pista o fragmento…");
+        ui.skin.dialog().lesson(Lesson.OPTIONS).setTitle("Más opciones de práctica").setItems(entries.toArray(new String[0]),(d,i)->{
             Engine e=ui.e;
             switch(i){
                 case 0: marks(); break;
@@ -220,7 +263,7 @@ final class Practice {
                 case 2: countIn(); break;
                 case 3: waveform(); break;
                 case 4: range("Afinación fina (cents)",-99,99,e.cents,n->e.setTransform(e.speed,e.semitones,n));break;
-                case 5: export(); break;
+                case 5: ui.files.exportMenu(); break;
             }
         }).show();
     }

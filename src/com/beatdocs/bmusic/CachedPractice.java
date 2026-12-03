@@ -39,8 +39,8 @@ final class CachedPractice {
                 m.setOnSeekCompleteListener(p->{if(player==p){seeking=false;engine.listener.clockChanged();}});
                 m.setOnPreparedListener(p->{if(player!=p)return;ready=true;seek(engine.cursor);
                     if(engine.playing)p.start();android.util.Log.i("BMusic","prepared_cache tempo="+engine.speed+" bytes="+saved.length());engine.listener.changed();});
-                m.setOnCompletionListener(p->{if(player!=p)return;engine.playing=false;engine.cursor=0;
-                    if(engine.repeatAB){seek(engine.a);engine.play();}else{seek(0);engine.listener.changed();engine.listener.completed();}});
+                m.setOnCompletionListener(p->{if(player!=p)return;engine.cursor=0;
+                    if(!engine.repeatAB)seek(0);engine.completedOutput();});
                 m.setOnErrorListener((p,what,extra)->{if(player==p)failed("No se pudo reproducir el WAV preparado");return true;});
                 m.prepareAsync();
             }catch(Exception ex){failed("No se pudo abrir el audio preparado");}

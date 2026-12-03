@@ -7,7 +7,7 @@ import java.io.*;
 
 final class WaveFile {
     static InputStream open(Context context, Track track) throws IOException {
-        InputStream raw = track.uri == null ? context.getAssets().open("estudio.wav")
+        InputStream raw = track.uri == null ? context.getAssets().open(Track.DEMO_ASSET)
                 : context.getContentResolver().openInputStream(track.uri);
         if (raw == null) throw new IOException("Archivo no disponible");
         return new BufferedInputStream(raw, 32768);
@@ -61,10 +61,10 @@ final class WaveFile {
         }
         Writer(Context context, String prefix, int rate, int channels,File cache) throws IOException {
             this.context=context; this.rate=rate; this.channels=channels;
-            File dir=cache==null?new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),"B-Music Studio"):cache.getParentFile();
+            File dir=cache==null?("Mezcla".equals(prefix)?Track.folder("Modificadas"):new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),"B-Music Studio")):cache.getParentFile();
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("No se pudo abrir la carpeta de audio");
-            temp=File.createTempFile(prefix+"-"+Long.toString(System.currentTimeMillis(),36)+"-", ".partial",dir);
-            target=cache==null?new File(dir,temp.getName().replace(".partial",".wav")):cache;
+            temp=File.createTempFile((android.os.Build.VERSION.SDK_INT>=30?".":"")+prefix+"-"+Long.toString(System.currentTimeMillis(),36)+"-", android.os.Build.VERSION.SDK_INT>=30?".wav":".partial",dir);
+            target=cache==null?new File(dir,temp.getName().replaceFirst("^\\.","").replace(".partial",".wav")):cache;
             publish=cache==null;
             file=new RandomAccessFile(temp,"rw");
             try { file.write(new byte[44]); } catch(IOException ex) { close(); throw ex; }

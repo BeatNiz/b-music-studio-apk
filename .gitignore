@@ -2,6 +2,6 @@
 __pycache__/
 *.jks
 *.keystore
-assets/estudio.wav
+assets/test_track.wav
 /firma-local/
 /respaldos-locales/

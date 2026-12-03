@@ -1,0 +1,6 @@
+Beat This! small0 · ISMIR 2024. Francesco Foscarin, Jan Schlüter y Gerhard Widmer.
+Modelo original: https://github.com/CPJKU/beat_this
+Conversión ONNX: https://huggingface.co/nilsbc/beat-this-onnx/tree/0d66b58ee1b3b42ec5e82334949626295f3ed82b
+Archivo: beat_this_small0.onnx
+SHA-256: 53fda6e96afae7f44d898fa5f020272eda967a92839306bf7a3d0898fb8a0d9a
+Licencia MIT en LICENSE. El preprocesamiento local reproduce el espectrograma log-mel del modelo.
