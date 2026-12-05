@@ -1,0 +1,6 @@
+MidiDriver 1.29 — Bill Farmer. Sintetizador nativo Sonivox EAS y banco General MIDI.
+https://github.com/billthefarmer/mididriver/tree/v1.29
+Distribución: https://github.com/billthefarmer/mididriver/releases/tag/v1.29
+SHA-256 del AAR: ed8a8f3744cffc2937ad1ab88323f8fceb40f2cfbff9f0e158390e8060604551
+Copyright Bill Farmer; Sonivox / Android Open Source Project. Licencia Apache 2.0.
+La distribución incluye Oboe de Google y el runtime C++ de LLVM. Véanse las licencias adjuntas.

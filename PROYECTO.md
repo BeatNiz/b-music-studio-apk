@@ -1,4 +1,4 @@
-# B-Music Studio 0.57
+# B-Music Studio 0.67
 
 Aplicación local para practicar, escuchar y mezclar en Android. El dispositivo de referencia es la Lenovo TB336FU con Android 16. Esta edición requiere Android 11 o posterior. El instalador vigente está en `entrega/B-Music Studio.apk`. La aplicación conserva el repertorio y los puntos A–B de la versión anterior al actualizar con la misma firma.
 
@@ -67,6 +67,14 @@ La app procesa en bloques estéreo a 44,1 kHz y conserva en su caché privada ha
 En **Voz → Practicar entonación**, elige una nota y su octava. **Escuchar el piano** reproduce la nota en un piano de cola Yamaha C5. Las 48 notas, de Do2 a Si5, están incluidas en el APK y funcionan sin conexión. Los créditos y la licencia de las muestras se encuentran en `assets/piano/CREDITOS.txt`. Toca **Cantar la nota** y sostén una vocal. La pantalla indica si debes subir o bajar la voz. El ejercicio reconoce un segundo seguido dentro de ±25 centésimas de semitono y detiene el micrófono. Puedes repetir el intento o elegir otra nota. Esta práctica usa el micrófono en vivo y no crea una grabación.
 
 Las listas y los canales del mezclador conservan las pistas temporalmente ausentes. Cuando Android vuelve a indexar un archivo en la misma ruta, la app actualiza la biblioteca. También puedes hacerlo desde **Explorar → Actualizar biblioteca**. Las listas mantienen el lugar de las pistas ausentes al reordenar las disponibles. En el mezclador puedes esperar a que una pista vuelva o elegir **Vacía** si quieres prescindir de ese canal.
+
+## Estudio MIDI
+
+La pestaña **MIDI** tiene su propia biblioteca. Importa una copia desde el selector de Android o crea una canción. El editor acepta SMF 0 y 1 con división musical PPQ, hasta 128 pistas, 120 000 eventos y 2 MiB. Elige pista, canal, sonido inicial y tempo. Para crear una frase, indica la nota, su intensidad, el pulso de inicio y su duración en negras. Selecciona una nota para modificarla o quitarla. Los cambios de tempo y programa posteriores al inicio y los demás eventos se conservan en el archivo. El canal 10 usa percusión.
+
+**Guardar copia** conserva las dos versiones. **Guardar cambios** actualiza el archivo en la biblioteca privada de BMS previa confirmación. **Exportar .mid** permite elegir una ubicación externa antes de desinstalar la aplicación o para usar el archivo en otro secuenciador. **Papelera MIDI** permite restaurar archivos. Los controles y el editor de eventos son nativos de Android. MidiDriver 1.29 sintetiza el banco General MIDI con Sonivox EAS en la tablet, incluso sin conexión. El archivo MIDI contiene las instrucciones musicales y puede sonar distinto con otro sintetizador.
+
+**SongParts** abre su catálogo oficial en una pantalla independiente. Elige una versión y usa la descarga que ofrece la página. Si la página no permite la transferencia en el navegador integrado, abre **Navegador**, descarga el archivo y vuelve a **Importar descarga**.
 
 ## Tutorial guiado
 
@@ -188,3 +196,11 @@ Orinoco Flow, mismo tramo inicial, tempo al 100 %, Android 4.0.3. Ventanas de un
 | +2 | 45.4 | 99.32 % | 6.54 % | 0 | 0 |
 
 El incremento incluye decodificación MP3 y DSP. En la PC el mismo motor transformó ocho segundos a 440 Hz en 392,025 Hz (−2) y 493,987 Hz (+2), con 8,000 s de salida en ambos casos. La prueba en la tablet midió reproducción continua; no se grabó la salida analógica ni se midió el transitorio al pulsar los controles.
+
+## Transferencia de biblioteca
+
+En **Biblioteca → Importar / exportar → Transferir biblioteca entre dispositivos**, elige **Enviar por Wi-Fi** en el origen. En el destino abre **Recibir por Wi-Fi**, escribe la dirección con el puerto e introduce los ocho dígitos. También puedes abrir la dirección en un navegador, introducir el código y guardar el ZIP. Se necesita una red local de confianza que permita la comunicación entre equipos. El envío usa HTTP local sin cifrar y termina con la primera descarga completa, al cerrarlo o después de diez minutos sin iniciar la descarga.
+
+**Enviar por Bluetooth** guarda un ZIP en la ubicación elegida y abre el servicio de intercambio de archivos del sistema cuando está disponible. En el destino usa **Importar ZIP recibido**. El mismo archivo sirve para el intercambio manual.
+
+El ZIP de formato 2 lleva las pistas gestionadas por BMS, los MIDI activos, los videos de karaoke, las letras y gráficos asociados, las listas, los ajustes de práctica por pista y la curva de ecualización asociada. La pista de muestra está integrada en la aplicación. La papelera queda fuera. Al importar se verifica el SHA-256 de cada archivo, se conservan los archivos diferentes que compartan nombre y se vuelven a enlazar las listas a la biblioteca local. BMS 0.67 también lee los respaldos de formato 1.

@@ -19,9 +19,9 @@ Get-ChildItem -LiteralPath $classesRoot -File -Recurse -Filter '*.class' | ForEa
 Run python @('tools/demo.py')
 Run "$bt\aapt.exe" @('package','-f','-m','-J','.build/generated','-M','AndroidManifest.xml','-I',$api,'-S','res')
 Run python @('tools/android_audio_runtime.py','--classpath')
-Run javac (@('--release','8','-encoding','UTF-8','-classpath',($api+';lib/jlayer-1.0.1.jar;.build/android-media/ort.jar'),'-d','.build/classes')+@((Get-ChildItem src,.build/generated -Recurse -Filter *.java).FullName))
+Run javac (@('--release','8','-encoding','UTF-8','-classpath',($api+';lib/jlayer-1.0.1.jar;.build/android-media/ort.jar;lib/mididriver/classes.jar'),'-d','.build/classes')+@((Get-ChildItem src,.build/generated -Recurse -Filter *.java).FullName))
 Run jar @('cf','.build/classes.jar','-C','.build/classes','.')
-Run "$bt\d8.bat" @('--min-api','30','--lib',$api,'--output','.build/dex','.build/classes.jar','lib/jlayer-1.0.1.jar','.build/android-media/ort.jar')
+Run "$bt\d8.bat" @('--min-api','30','--lib',$api,'--output','.build/dex','.build/classes.jar','lib/jlayer-1.0.1.jar','.build/android-media/ort.jar','lib/mididriver/classes.jar')
 Run "$bt\aapt.exe" @('package','-f','-M','AndroidManifest.xml','-I',$api,'-S','res','-A','assets','-0','wav','-F','.build/base.apk')
 Run python @('-c', 'import zipfile; j=zipfile.ZipFile("lib/jlayer-1.0.1.jar"); a=zipfile.ZipFile(".build/base.apk","a"); [a.writestr(n,j.read(n)) for n in j.namelist() if n.endswith(".ser")]; a.close()')
 Push-Location .build/dex

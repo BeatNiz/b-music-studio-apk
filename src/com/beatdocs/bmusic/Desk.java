@@ -29,7 +29,7 @@ final class Desk {
     final Button all,tabLibrary,tabPlayer,pointA,pointB,options;
     final TextView playerLabel,empty,scope,loopHelp;
     final LinearLayout filterSummary;
-    final Button metronome,fragments,karaoke;
+    final Button metronome,fragments,karaoke,midi;
     final CheckBox loopCount;
     final Songs adapter=new Songs();
     boolean showPlayer;
@@ -61,10 +61,11 @@ final class Desk {
             if(ui.e.prepared)ui.karaoke.show();
             else ui.karaoke.openStage(ui.e.track==null?Track.demo():ui.e.track);
         });
+        midi=ui.button(nav,"MIDI",()->{ui.e.pause();ui.startActivity(new android.content.Intent(ui,MidiStudio.class));});
         body=ui.box(0);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         library=ui.box(1);library.setBackgroundDrawable(skin.shape(skin.surface,skin.line,14));ui.pad(library,14);
         LinearLayout libTitle=row(library);libraryTitle=heading("Biblioteca",20);libTitle.addView(libraryTitle,weight());
-        importSong=ui.button(libTitle,"Importar",()->ui.files.pick());
+        importSong=ui.button(libTitle,"Importar / exportar",()->ui.files.pick());
         explore=ui.button(libTitle,"⋮",this::libraryMenu);
         explore.setContentDescription("Opciones de biblioteca");explore.setTooltipText("Opciones de biblioteca");
         explore.setTextSize(24);explore.setPadding(0,0,0,0);
@@ -313,9 +314,9 @@ final class Desk {
         styleTab(tabLibrary,expanded);
         if(wide && expanded)skin.button(tabLibrary,skin.soft,skin.line,skin.text,14);
         styleTab(tabPlayer,!singing && (wide || showPlayer));
-        styleTab(karaoke,singing);
+        styleTab(karaoke,singing);styleTab(midi,false);
         if(headerMenu.getVisibility()==View.VISIBLE){
-            for(Button tab:new Button[]{tabLibrary,tabPlayer,karaoke})tab.setPadding(d(4),0,d(4),0);
+            for(Button tab:new Button[]{tabLibrary,tabPlayer,karaoke,midi})tab.setPadding(d(4),0,d(4),0);
         }
     }
     private void styleTab(Button tab,boolean active){
@@ -373,11 +374,11 @@ final class Desk {
         loopCount.setText(countLabel());
         selectPage(page);
         boolean menuOnly=w<Math.round(630*fontScale);
-        boolean singleHeader=!menuOnly || w>=Math.round(334*fontScale);
+        boolean singleHeader=!menuOnly || w>=Math.round(425*fontScale);
         toolbar.setVisibility(menuOnly?View.GONE:View.VISIBLE);
         headerMenu.setVisibility(menuOnly?View.VISIBLE:View.GONE);
         header.getChildAt(0).setVisibility(menuOnly&&singleHeader?View.GONE:View.VISIBLE);
-        boolean fullHeader=w>=Math.round(985*fontScale);
+        boolean fullHeader=w>=Math.round(1040*fontScale);
         header.getChildAt(1).setVisibility(!singleHeader||fullHeader?View.VISIBLE:View.GONE);
         if((nav.getParent()==header)!=singleHeader){
             ((ViewGroup)nav.getParent()).removeView(nav);
@@ -385,7 +386,7 @@ final class Desk {
             else root.addView(nav,2,lp(-1,-2));
         }
         header.getChildAt(1).setLayoutParams(singleHeader?lp(-2,-2):weight());
-        for(Button b:new Button[]{tabLibrary,tabPlayer,karaoke})b.setMinWidth(d(48));
+        for(Button b:new Button[]{tabLibrary,tabPlayer,karaoke,midi})b.setMinWidth(d(48));
         nav.setGravity((singleHeader?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.CENTER_VERTICAL);
         int verticalGutter=shortWindow?3:compact?8:10;
         body.removeAllViews();body.setPadding(d(gutter),d(verticalGutter),d(gutter),d(verticalGutter));

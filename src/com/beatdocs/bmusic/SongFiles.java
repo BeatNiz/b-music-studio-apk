@@ -34,8 +34,10 @@ final class SongFiles {
 
     void pick(){
         String lyrics=ui.e.prepared?"Letra o gráficos para «"+ui.e.track.title+"»":"Letra o gráficos para una pista";
-        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Importar").setItems(
-            new String[]{"Pistas de audio · una o varias","Enlace de YouTube",lyrics,"Canción de karaoke · KAR, MID o ZIP (MP3+G)"},(dialog,i)->{
+        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Importar / exportar").setItems(
+            new String[]{"Pistas de audio · una o varias","Enlace de YouTube",lyrics,"Canción de karaoke · KAR, MID o ZIP (MP3+G)","Exportar pista…","Transferir biblioteca entre dispositivos…"},(dialog,i)->{
+                if(i==5){LibraryTransfer.menu(ui);return;}
+                if(i==4){exportMenu();return;}
                 if(i==1){NativeAudio.youtube(ui,this);return;}
                 if(i==2){ui.karaoke.transfer(false);return;}
                 boolean karaoke=i==3;

@@ -1,6 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="67" android:versionName="0.65">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="69" android:versionName="0.67">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -9,10 +10,13 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
+ <queries><intent><action android:name="android.intent.action.SEND"/><data android:mimeType="application/zip"/></intent></queries>
  <application android:enableOnBackInvokedCallback="true" android:extractNativeLibs="true" android:usesCleartextTraffic="false" android:label="B-Music Studio" android:icon="@drawable/studio_mark" android:theme="@style/StudioTheme" android:allowBackup="true">
  <service android:name=".AudioWork" android:foregroundServiceType="dataSync|mediaProcessing" android:exported="false"/>
  <service android:name=".PlayerService" android:foregroundServiceType="mediaPlayback" android:exported="false"/>
  <receiver android:name=".MediaKeys" android:exported="false"><intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter></receiver>
+ <activity android:name=".MidiStudio" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
+ <activity android:name=".SongpartsBrowser" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
  <activity android:name=".VideoStage" android:exported="false" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"/>
  <activity android:name=".Studio" android:launchMode="singleTask" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/></intent-filter>
