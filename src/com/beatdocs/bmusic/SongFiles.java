@@ -358,6 +358,7 @@ final class SongFiles {
                     if(!failed.isEmpty())result+="\n\nNo se pudieron importar:\n"+android.text.TextUtils.join("\n",failed);
                     StudioDialog.Builder done=ui.skin.dialog().setTitle("Importación terminada").setMessage(result);
                     if(!saved.isEmpty()){
+                        ui.desk.importedAudio();
                         List<String> references=new ArrayList<>();
                         for(String path:saved)references.add(Uri.fromFile(new File(path)).toString());
                         done.setNeutralButton("Añadir a una lista",(d,n)->ui.queue.organize(references));
@@ -404,6 +405,7 @@ final class SongFiles {
         if(!active() || id!=generation || job==null)return;
         boolean karaoke=remote instanceof KaraokeSong;
         job=null;remote=null;progress.dismiss();
+        if(Track.importDirectory().equals(file.getParentFile()))ui.desk.importedAudio();
         imported(file,indexed,karaoke);
     }
     private static String extensionOrSuffix(File f){

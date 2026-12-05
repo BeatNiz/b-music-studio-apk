@@ -34,7 +34,22 @@ final class Desk {
     final Songs adapter=new Songs();
     boolean showPlayer;
     boolean collapsed;
-    final TextView libraryTitle;
+    final TextView libraryTitle,trackHint;
+    static final String GESTURE="library.trackGesture";
+    boolean hintPending;
+    void importedAudio(){
+        if(ui.prefs.getInt(GESTURE,0)!=0)return;
+        ui.prefs.edit().putInt(GESTURE,1).apply();
+        hintPending=true;
+    }
+    void offerTrackHint(){
+        if(!hintPending || !ui.hasWindowFocus() || !ui.popups.isEmpty() || !ui.list.isShown() || ui.list.getChildCount()==0)return;
+        hintPending=false;
+        ui.prefs.edit().putInt(GESTURE,2).apply();
+        trackHint.setVisibility(View.VISIBLE);
+        trackHint.announceForAccessibility(trackHint.getText());
+        trackHint.postDelayed(()->trackHint.setVisibility(View.GONE),10000);
+    }
     Button lists,mix,voice,preferences,search,explore,importSong;
 
     Desk(Studio ui){
@@ -81,12 +96,17 @@ final class Desk {
         filterSummary=row(library);scope=ui.label("",15,skin.accent);ellipsis(scope,2);
         filterSummary.addView(scope,weight());ui.button(filterSummary,"Quitar filtro",()->ui.browser.clearFilter());
         ui.status.setPadding(d(4),d(6),d(4),0);library.addView(ui.status);
+        hintPending=ui.prefs.getInt(GESTURE,0)==1;
+        trackHint=ui.label("Mantén pulsada una pista para recortarla, exportarla o moverla a la papelera.",15,skin.text);
+        library.addView(trackHint);trackHint.setVisibility(View.GONE);
         ui.list=new ListView(skin.context);ui.list.setCacheColorHint(0);ui.list.setDivider(new ColorDrawable(skin.line));ui.list.setDividerHeight(d(1));
         ui.list.setSelector(skin.states(0,0,skin.pressed,8));ui.list.setDrawSelectorOnTop(true);
         LinearLayout.LayoutParams libraryList=new LinearLayout.LayoutParams(-1,0,1);libraryList.topMargin=d(4);library.addView(ui.list,libraryList);
         empty=ui.label("",16,skin.muted);empty.setGravity(Gravity.CENTER);empty.setPadding(d(12),d(24),d(12),d(12));
         library.addView(empty);ui.list.setEmptyView(empty);ui.list.setAdapter(adapter);
         ui.list.setOnItemLongClickListener((parent,view,position,id)->{
+            hintPending=false;trackHint.setVisibility(View.GONE);
+            ui.prefs.edit().putInt(GESTURE,2).apply();
             ui.versions.open(adapter.getItem(position),true);return true;
         });
         ui.list.setOnItemClickListener((p,v,i,id)->ui.versions.open(adapter.getItem(i),false));

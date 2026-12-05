@@ -20,7 +20,7 @@ final class TrackTrash {
     static void mkdir(File dir)throws IOException{
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Carpeta no disponible.");
     }
-    void move(File source)throws IOException{
+    File move(File source)throws IOException{
         String root=library.getCanonicalPath()+File.separator;
         String path=source.getCanonicalPath();
         boolean categorized=library.equals(Track.importDirectory()) && Track.managed(source);
@@ -35,6 +35,7 @@ final class TrackTrash {
             }
             if(!source.renameTo(audio))throw new IOException("No se pudo mover la pista.");
         }finally{if(!audio.exists()){meta.delete();entry.delete();}}
+        return entry;
     }
     File destination(File entry)throws IOException{
         if(!bin.getCanonicalFile().equals(entry.getCanonicalFile().getParentFile()))

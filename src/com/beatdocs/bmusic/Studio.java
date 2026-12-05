@@ -18,7 +18,7 @@ public final class Studio extends Activity {
     LibraryPanel browser; Playback playback; Practice practice; Mixer mixer; Vocal vocal; int clockSecond=-1,totalMs;
     int cachePercent=-1;
     final Runnable pulse=new Runnable(){public void run(){
-        syncBack();
+        syncBack();desk.offerTrackHint();
         if(e.prepared&&!dragging){
             int at=e.pos(),second=at/1000;
             if(e.cached.job!=null){

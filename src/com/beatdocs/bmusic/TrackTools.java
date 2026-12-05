@@ -121,17 +121,26 @@ final class TrackTools {
         try{
             Uri uri=Uri.parse(track.reference);
             if(!"file".equals(uri.getScheme()))throw new IOException("No se pudo localizar la copia importada.");
-            File file=new File(uri.getPath());bin.move(file);
+            File file=new File(uri.getPath());File entry=bin.move(file);
             if(track.equals(ui.e.track))ui.open(Track.demo(),false);
-            ui.browser.scan();scan(file);ui.skin.dialog().setTitle("Pista en la papelera").setMessage(track.title).setNegativeButton("Cerrar",null).setPositiveButton("Abrir papelera",(d,i)->trash()).show();
+            ui.browser.scan();scan(file);offerUndo(bin,entry,track.title);
         }catch(IOException ex){ui.toast(ex.getMessage());}
+    }
+    private void offerUndo(TrackTrash box,File entry,String name){
+        ui.skin.dialog().setTitle("Pista en la papelera").setMessage(name)
+            .setPositiveButton("Deshacer",(d,i)->restore(box,entry))
+            .setNegativeButton("Listo",null).show();
+    }
+    private void restore(TrackTrash box,File entry){
+        try{File file=box.restore(entry);scan(file);ui.browser.scan();ui.toast("Pista restaurada.");}
+        catch(IOException ex){ui.toast(ex.getMessage());}
     }
     private TrackTrash docsBin(){return new TrackTrash(KaraokeFiles.privateFolder(ui));}
     void confirmDocumentTrash(Track t){
         File file=new File(t.uri.getPath());
         ui.skin.dialog().setTitle("Mover a la papelera").setMessage(file.getName())
             .setNegativeButton("Cancelar",null).setPositiveButton("Mover",(d,i)->{
-                try{(file.getParentFile().equals(KaraokeFiles.privateFolder(ui))?docsBin():bin).move(file);ui.browser.scan();ui.toast("Archivo en la papelera.");}
+                try{TrackTrash box=file.getParentFile().equals(KaraokeFiles.privateFolder(ui))?docsBin():bin;File entry=box.move(file);ui.browser.scan();offerUndo(box,entry,file.getName());}
                 catch(IOException e){ui.toast(e.getMessage());}
             }).show();
     }
@@ -153,14 +162,23 @@ final class TrackTools {
         else dialog.setItems(names.toArray(new String[0]),(d,n)->{
             File entry=entries.get(n);String name=names.get(n);TrackTrash box=entry.getParentFile().equals(bin.bin)?bin:docsBin();
             ui.skin.dialog().setTitle(name).setMessage("La pista se conserva aquí hasta que la restaures o la borres.")
-                .setPositiveButton("Restaurar",(dd,i)->{
-                    try{File file=box.restore(entry);scan(file);ui.browser.scan();ui.toast("Pista restaurada.");}
-                    catch(IOException ex){ui.toast(ex.getMessage());}
-                }).setNegativeButton("Volver",(dd,i)->trash()).setNeutralButton("Borrar…",(dd,i)->
+                .setPositiveButton("Restaurar",(dd,i)->restore(box,entry)).setNegativeButton("Volver",(dd,i)->trash()).setNeutralButton("Borrar…",(dd,i)->
                     ui.skin.dialog().setTitle("Borrar definitivamente").setMessage("¿Borrar «"+name+"»? Esta acción es irreversible.")
                         .setNegativeButton("Cancelar",null).setPositiveButton("Borrar definitivamente",(ddd,j)->{
                             try{box.erase(entry);trash();}catch(IOException ex){ui.toast(ex.getMessage());}
                         }).show()).show();
+        });
+        if(!entries.isEmpty())dialog.setNeutralButton("Vaciar papelera…",(d,i)->{
+            ui.skin.dialog().setTitle("Vaciar papelera").setMessage("Se eliminarán definitivamente "+entries.size()+" archivos. Esta acción es irreversible.")
+                .setNegativeButton("Cancelar",(dd,j)->trash()).setPositiveButton("Vaciar papelera",(dd,j)->{
+                    int failed=0;
+                    for(File entry:entries){
+                        TrackTrash box=entry.getParentFile().equals(bin.bin)?bin:docsBin();
+                        try{box.erase(entry);}catch(IOException ex){failed++;}
+                    }
+                    trash();
+                    if(failed>0)ui.toast("Archivos que no se pudieron eliminar: "+failed);
+                }).show();
         });
         dialog.setNegativeButton("Cerrar",null).show();
     }
