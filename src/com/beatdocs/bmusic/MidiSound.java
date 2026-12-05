@@ -33,12 +33,17 @@ final class MidiSound {
         if(sequence.stream().noneMatch(e->(e.op>>4)==9&&e.b()>0)){ui.say("Añade una nota para escuchar.");return;}
         if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){ui.say("El audio está ocupado.");return;}
         final int id=generation.incrementAndGet(),ppq=doc.division;playing=true;messages=0;ui.transport();
+        final boolean fluid=FluidBank.selected(ui);
         worker.execute(()->{
             MidiDriver driver=null;boolean[] started={false};String error=null;
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
                 sequence.sort(Comparator.comparingInt(e->e.tick));
                 if(id!=generation.get())return;
+                if(fluid){
+                    FluidBank.play(this,sequence,ppq,id);
+                    return;
+                }
                 driver=MidiDriver.getInstance();driver.setOnMidiStartListener(()->started[0]=true);driver.start();
                 if(!started[0])throw new IllegalStateException();driver.setVolume(85);
                 int last=0,tempo=500000;double elapsed=0;long start=SystemClock.elapsedRealtimeNanos();
@@ -52,7 +57,7 @@ final class MidiSound {
                     else if(e.op<240){if(!driver.write(e.message()))throw new IllegalStateException();messages++;}
                 }
                 for(int i=0;i<10&&id==generation.get();i++)SystemClock.sleep(25);
-            }catch(RuntimeException|LinkageError fail){error="El sintetizador no pudo reproducir esta pista.";}
+            }catch(RuntimeException|LinkageError fail){android.util.Log.e("BMS-MIDI","Reproducción MIDI",fail);error="El sintetizador no pudo reproducir esta pista.";}
             finally{
                 if(driver!=null){if(started[0])driver.stop();driver.setOnMidiStartListener(null);}
                 final String feedback=error;

@@ -1,0 +1,5 @@
+FluidR3Mono_GM: MuseScore 2.1 (Frank Wen, Michael Cowgill), MIT.
+https://github.com/musescore/MuseScore/tree/2.1/share/sound
+FluidSynth 2.6.3 and Android binary dependencies: https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.3
+JNA 5.17.0: https://github.com/java-native-access/jna/tree/5.17.0
+JNA is used under the Apache License 2.0.

@@ -89,6 +89,7 @@ public final class MidiStudio extends Activity {
             if(song.tracks.size()>=128){say("Máximo 128 pistas.");return;}
             nameDialog("Nombre de la nueva pista","Pista "+(song.tracks.size()+1),s->{song.tracks.add(new ArrayList<>());track=song.tracks.size()-1;channel=track%16;song.nameTrack(track,s);change();});
         });
+        bankButton=button(row(editor),FluidBank.selected(this)?"Banco · FluidR3Mono_GM":"Banco · Sonivox",this::chooseBank);
         r=row(editor);voice=button(r,"Sonido",this::chooseSound);button(r,"Canal MIDI",this::chooseChannel);
         r=row(editor);tempo=button(r,"Tempo",this::setTempo);button(r,"Probar sonido",this::audition);
         r=row(editor);button(r,"Añadir nota",()->noteDialog(null));button(r,"Editar notas",this::chooseNote);
@@ -149,6 +150,30 @@ public final class MidiStudio extends Activity {
     private void chooseChannel(){
         String[] items=new String[16];for(int i=0;i<16;i++)items[i]="Canal "+(i+1)+(i==9?" · Percusión":"");
         new AlertDialog.Builder(this).setTitle("Canal para notas nuevas").setSingleChoiceItems(items,channel,(d,i)->{d.dismiss();channel=i;refresh();}).show();
+    }
+    private void chooseBank(){
+        boolean fluid=FluidBank.selected(this);
+        new AlertDialog.Builder(this).setTitle("Banco de sonidos MIDI")
+            .setSingleChoiceItems(new String[]{"Sonivox · predeterminado",FluidBank.present(this)?"FluidR3Mono_GM":"Descargar FluidR3Mono_GM · 14 MB"},fluid?1:0,(dialog,index)->{
+                dialog.dismiss();
+                if(index==1 && !FluidBank.present(this)){
+                    if(bankLoading){say("La descarga sigue en curso.");return;}
+                    final int choice=++bankChoice;bankLoading=true;say("Descargando y verificando FluidR3Mono_GM…");
+                    io.execute(()->{
+                        try{FluidBank.install(this);runOnUiThread(()->{if(!isDestroyed() && choice==bankChoice)selectBank(true);});}
+                        catch(Exception e){runOnUiThread(()->{if(!isDestroyed())say("Descarga incompleta. Revisa la conexión y vuelve a intentarlo.");});}
+                        finally{runOnUiThread(()->bankLoading=false);}
+                    });
+                }else selectBank(index==1);
+            }).setNegativeButton("Cerrar",null).show();
+    }
+    private boolean bankLoading;
+    private int bankChoice;
+    private Button bankButton;
+    private void selectBank(boolean fluid){
+        bankChoice++;sound.stop();getSharedPreferences("practice",0).edit().putBoolean("midi.fluid",fluid).apply();
+        bankButton.setText(fluid?"Banco · FluidR3Mono_GM":"Banco · Sonivox");
+        say("Usa Probar sonido para escuchar el instrumento.");
     }
     private void chooseSound(){
         if(channel==9){say("En el canal 10, cada nota corresponde a un golpe de percusión.");return;}

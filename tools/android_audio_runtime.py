@@ -82,6 +82,8 @@ def pack(apk):
     with tempfile.TemporaryDirectory(dir=CACHE) as scratch, zipfile.ZipFile(apk, "a") as app:
         for name in ("libmidi.so", "liboboe.so", "libc++_shared.so"):
             app.write(ROOT / "lib/mididriver" / name, f"lib/{ABI}/{name}", zipfile.ZIP_DEFLATED)
+        for library in sorted((ROOT / "lib/fluidsynth").glob("*.so")):
+            app.write(library, f"lib/{ABI}/{library.name}", zipfile.ZIP_DEFLATED)
         payload = Path(scratch) / "engine.zip"
         links = {}
         with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as engine:

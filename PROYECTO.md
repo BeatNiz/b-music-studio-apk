@@ -217,3 +217,7 @@ Conecta ambos equipos a la misma red. En el origen, elige **Usar como emisor** y
 - **Proyectar biblioteca y controlar reproducción** muestra las pistas, los MIDI, los videos y las listas del emisor mientras la sesión está abierta. El receptor lee los tramos necesarios y reproduce allí. Ambos equipos tienen selección de pista, pausa, reanudación y desplazamiento. El receptor también puede ampliar la imagen de los videos. Finaliza la sesión para retirar la biblioteca proyectada.
 
 El **Tutorial de vinculación** está disponible en Ajustes y en Cuenta y dispositivos. Ábrelo en ambos equipos para crear o vincular la cuenta y comprobar la conexión local. Puedes repetirlo y elegir después si quieres transferir archivos o proyectar.
+
+## Bancos del Estudio MIDI
+
+En el editor, **Banco · Sonivox** abre el selector común para **Escuchar** y **Probar sonido**. Sonivox viene incluido y es la opción inicial. Al elegir **Descargar FluidR3Mono_GM**, BMS descarga 14.563.174 bytes desde MuseScore 2.1, comprueba el SHA-256 y guarda el banco en el almacenamiento privado. Después funciona sin conexión. La selección se conserva en este dispositivo y el MIDI exportado mantiene sus programas General MIDI. FluidSynth 2.6.3 carga las muestras de los instrumentos utilizados; las licencias y procedencias se incluyen en los recursos del APK, en midi-licenses.
