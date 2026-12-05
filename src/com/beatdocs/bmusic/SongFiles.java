@@ -33,19 +33,31 @@ final class SongFiles {
     private boolean active(){return !closed && !ui.isFinishing();}
 
     void pick(){
+        ui.skin.dialog().setTitle("Importar / exportar").setItems(new String[]{
+            "Añadir a mi biblioteca", "Exportar una pista", "Pasar mi biblioteca a otro equipo"
+        },(dialog,i)->{
+            if(i==0)addMenu();
+            else if(i==1)exportMenu();
+            else LibraryTransfer.menu(ui);
+        }).show();
+    }
+
+    private void addMenu(){
         String lyrics=ui.e.prepared?"Letra o gráficos para «"+ui.e.track.title+"»":"Letra o gráficos para una pista";
-        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Importar / exportar").setItems(
-            new String[]{"Pistas de audio · una o varias","Enlace de YouTube",lyrics,"Canción de karaoke · KAR, MID o ZIP (MP3+G)","Exportar pista…","Transferir biblioteca entre dispositivos…"},(dialog,i)->{
-                if(i==5){LibraryTransfer.menu(ui);return;}
-                if(i==4){exportMenu();return;}
-                if(i==1){NativeAudio.youtube(ui,this);return;}
-                if(i==2){ui.karaoke.transfer(false);return;}
-                boolean karaoke=i==3;
+        ui.skin.dialog().lesson(Lesson.IMPORT).setTitle("Añadir a mi biblioteca").setItems(new String[]{
+            "Audio del dispositivo · uno o varios archivos", "Audio de YouTube", "Video de karaoke del dispositivo",
+            lyrics, "Canción de karaoke · KAR, MIDI o ZIP (MP3+G)"
+        },(dialog,i)->{
+            if(i==1){NativeAudio.youtube(ui,this);return;}
+            if(i==3){ui.karaoke.transfer(false);return;}
+            boolean karaoke=i==4;
+            try{
+                if(i==2){VideoImport.pick(ui);return;}
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(karaoke?"*/*":"audio/*")
                     .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!karaoke);
-                try{ui.startActivityForResult(intent,karaoke?PICK_KARAOKE:PICK_AUDIO);}
-                catch(ActivityNotFoundException ex){ui.toast("No se pudo abrir el selector de archivos.");}
-            }).show();
+                ui.startActivityForResult(intent,karaoke?PICK_KARAOKE:PICK_AUDIO);
+            }catch(ActivityNotFoundException ex){ui.toast("No se pudo abrir el selector de archivos.");}
+        }).setNegativeButton("Atrás",(dialog,i)->pick()).show();
     }
 
     void selection(Intent data){

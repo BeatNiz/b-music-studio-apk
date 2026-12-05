@@ -94,7 +94,8 @@ public final class Studio extends Activity {
         int scrollY=desk.scroll.getScrollY();
         CharSequence cue=practice.lyric.getText();int cueVisibility=practice.lyric.getVisibility();
         android.graphics.drawable.Drawable cover=desk.sleeve.getDrawable();
-        buildDesk(dark);desk.pane(pane);refresh();list.setSelectionFromTop(first,top);
+        boolean offered=desk.resumeRehearsal.getVisibility()==View.VISIBLE;
+        buildDesk(dark);if(offered)showLast();desk.pane(pane);refresh();list.setSelectionFromTop(first,top);
         if(e.track!=null){
             title.setText(e.track.title);artist.setText(e.track.artist);
             desk.sleeve.setImageDrawable(cover);browser.cover(e.track,desk.sleeve);
@@ -219,12 +220,27 @@ public final class Studio extends Activity {
         String fileCount=files+(files==1?" archivo":" archivos");
         status.setText(shown.size()==files?fileCount:shown.size()+(shown.size()==1?" canción · ":" canciones · ")+fileCount);desk.filterChanged();
     }
+    void showLast(){
+        LastRehearsal last=new LastRehearsal(prefs);
+        boolean show=!last.reference.isEmpty() && !e.playing && (e.prepared || e.player==null);
+        if(show)desk.resumeRehearsal.setText(last.label());
+        desk.resumeRehearsal.setVisibility(show?View.VISIBLE:View.GONE);
+    }
+    void resumeLast(){
+        LastRehearsal last=new LastRehearsal(prefs);
+        Track t=playback.byReference.get(last.reference);
+        if(t==null){toast("La pista aún no está en la biblioteca. Comprueba que esté disponible.");return;}
+        practiceOrigin=null;rehearsalList="";
+        playback.open(t,false,last);
+        desk.pane(true);
+    }
     void open(Track t){open(t,true);}
     void open(Track t,boolean startPlaying){practiceOrigin=null;rehearsalList="";playback.open(t,startPlaying);desk.pane(true);}
-    void displayTrack(Track t){soundPanel.close();karaoke.close();clockSecond=-1;desk.sleeve.setImageResource(Skin.SLEEVES[Skin.sleeve(t)]);browser.cover(t,desk.sleeve);title.setText(t.title);artist.setText(t.artist);desk.update();seek.setProgress(0);practice.load();}
-    void persist(){prefs.edit().putInt("A"+e.track.key,e.a).putInt("B"+e.track.key,e.b).apply();changed();}
+    void displayTrack(Track t){desk.resumeRehearsal.setVisibility(View.GONE);soundPanel.close();karaoke.close();clockSecond=-1;desk.sleeve.setImageResource(Skin.SLEEVES[Skin.sleeve(t)]);browser.cover(t,desk.sleeve);title.setText(t.title);artist.setText(t.artist);desk.update();seek.setProgress(0);practice.load();}
+    void persist(){playback.remember();prefs.edit().putInt("A"+e.track.key,e.a).putInt("B"+e.track.key,e.b).apply();changed();}
     public void ready(){totalMs=e.duration();seek.setMax(totalMs);changed();karaoke.trackReady();}
     public void changed(){
+        if(e.playing)desk.resumeRehearsal.setVisibility(View.GONE);
         updateTransport();soundPanel.playState();tutorial.transportChanged();
     }
     private void updateTransport(){
@@ -237,7 +253,8 @@ public final class Studio extends Activity {
     final EqualizerPanel soundPanel=new EqualizerPanel(this);
     void equalizer(){if(valid())soundPanel.show();}
     boolean visible;
+    @Override protected void onStart(){super.onStart();showLast();}
     protected void onResume(){super.onResume();visible=true;h.post(()->AudioWork.deliver(this));h.post(pulse);}
-    protected void onPause(){visible=false;vocal.latency.cancel();h.removeCallbacks(pulse);practice.cancelCount();mixer.stop();vocal.halt();vocal.compare.close();if(karaoke.partDesk!=null)karaoke.partDesk.dialog.dismiss();super.onPause();}
+    protected void onPause(){playback.remember();visible=false;vocal.latency.cancel();h.removeCallbacks(pulse);practice.cancelCount();mixer.stop();vocal.halt();vocal.compare.close();if(karaoke.partDesk!=null)karaoke.partDesk.dialog.dismiss();super.onPause();}
     protected void onDestroy(){karaoke.close();tutorial.detach();files.close();h.removeCallbacks(hideNotice);hideNotice.run();for(StudioDialog dialog:new ArrayList<StudioDialog>(popups))dialog.dismiss();browser.close();practice.cancelDetection();practice.cancelExport();mixer.stop();if(playback.screen==this){playback.screen=null;if(!e.playing){e.release();e.track=null;}}super.onDestroy();}
 }

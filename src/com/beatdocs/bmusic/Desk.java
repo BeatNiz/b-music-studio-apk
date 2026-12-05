@@ -19,7 +19,7 @@ final class Desk {
 
     final LinearLayout playerTabs,heroCard;
     final Button[] sectionButtons=new Button[3];
-    final Button headerMenu;
+    final Button headerMenu,resumeRehearsal;
     boolean pageMode,combinedPractice;
     int page;
 
@@ -62,6 +62,8 @@ final class Desk {
             else ui.karaoke.openStage(ui.e.track==null?Track.demo():ui.e.track);
         });
         midi=ui.button(nav,"MIDI",()->{ui.e.pause();ui.startActivity(new android.content.Intent(ui,MidiStudio.class));});
+        resumeRehearsal=ui.button(root,"Continuar ensayo",ui::resumeLast);
+        resumeRehearsal.setVisibility(View.GONE);
         body=ui.box(0);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         library=ui.box(1);library.setBackgroundDrawable(skin.shape(skin.surface,skin.line,14));ui.pad(library,14);
         LinearLayout libTitle=row(library);libraryTitle=heading("Biblioteca",20);libTitle.addView(libraryTitle,weight());
@@ -180,6 +182,7 @@ final class Desk {
         loopCount.setOnClickListener(v->{
             ui.e.countBeforeLoop=loopCount.isChecked();
             if(!ui.e.countBeforeLoop && ui.e.counting)ui.e.finishCount();
+            ui.playback.remember();
             if(ui.e.countBeforeLoop)ui.tutorial.done(Lesson.COUNT_IN);
         });
         fragments=ui.button(loopTools,"Mis fragmentos",()->{if(ui.valid())ui.practice.fragments.show();});

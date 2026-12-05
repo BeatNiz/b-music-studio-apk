@@ -8,7 +8,9 @@ En el reproductor, marca A y B y activa la repetición para ensayar ese tramo. C
 
 ## Importar y exportar archivos
 
-Desde **Biblioteca → Importar → Pistas de audio**, mantén pulsado el primer archivo en el selector de Android y toca las demás pistas. Se guardan copias en **Importadas**. En el reproductor, **Practicar → Más opciones → Exportar pista o fragmento** permite guardar el original en una ubicación elegida, la práctica en Modificadas y el tramo A–B en Fragmentos. Para sacar una copia de la biblioteca, mantén pulsada la pista y elige **Exportar archivo…**.
+Al volver a BMS, toca **Continuar** para recuperar el último ensayo en pausa. Si marcaste un tramo A–B, volverás a A con la velocidad y la repetición que usabas. Para una canción sin tramo, volverás a la posición guardada. Toca **Reproducir** cuando estés listo.
+
+Desde **Biblioteca → Importar / exportar → Añadir a mi biblioteca → Audio del dispositivo**, mantén pulsado el primer archivo en el selector de Android y toca las demás pistas. Se guardan copias en **Importadas**. En el reproductor, **Practicar → Más opciones → Exportar pista o fragmento** permite guardar el original en una ubicación elegida, la práctica en Modificadas y el tramo A–B en Fragmentos. Para sacar una copia de la biblioteca, mantén pulsada la pista y elige **Exportar archivo…**.
 
 **Importar → Letra o gráficos** asocia un archivo LRC, TXT, SRT, WebVTT o CDG con la canción que indica el menú. También hay botones **Importar letra** y **Exportar letra** en Karaoke. Al importar puedes revisar la letra antes de aplicarla. LRC conserva los tiempos y TXT guarda las palabras. Las letras que todavía se están sincronizando se pueden guardar como TXT. En **Importar → Canción de karaoke**, elige un KAR/MID con letra o un ZIP con una sola pareja MP3+CDG del mismo nombre. Después pulsa **Abrir karaoke**.
 
@@ -46,7 +48,7 @@ En **Gestión de biblioteca → Respaldo portátil…** elige un ZIP con los aud
 
 ## Descargas y conversiones en la Lenovo
 
-En **Biblioteca → Importar → Enlace de YouTube**, pega el enlace a un video público. BMS selecciona la mejor pista de audio disponible y la guarda en Descargadas. Puedes conservar el audio original o activar la conversión a MP3 de alta calidad. Para convertir una pista de la biblioteca, mantenla presionada y elige **Convertir formato…**. Puedes guardar MP3, M4A o WAV.
+En **Biblioteca → Importar / exportar → Añadir a mi biblioteca → Audio de YouTube**, pega el enlace a un video público. BMS selecciona la mejor pista de audio disponible y la guarda en Descargadas. Puedes conservar el audio original o activar la conversión a MP3 de alta calidad. Para convertir una pista de la biblioteca, mantenla presionada y elige **Convertir formato…**. Puedes guardar MP3, M4A o WAV.
 
 Esta edición ARM64 incluye los ejecutables y bibliotecas para Android de youtubedl-android 0.19.0, yt-dlp 2026.11.23 y yt-dlp-ejs 0.8.0. Los prepara en el almacenamiento privado de la app la primera vez. La conversión de pistas locales funciona sin Internet. La descarga requiere acceso al video desde la red de la tablet.
 
@@ -84,7 +86,7 @@ En **Ajustes → Tutorial → Continuar o elegir un tema → Elegir un tema** pu
 
 ## Importar y exportar canciones
 
-En **Mi biblioteca → Importar**, elige un archivo de Descargas, Música, otra carpeta de la tablet o una aplicación que ofrezca audio. También puedes elegir B-Music Studio al compartir un audio desde otra app. Una copia se guarda en `Music/B-Music Studio/Importadas`. **Abrir canción** la deja lista en el reproductor.
+En **Biblioteca → Importar / exportar → Añadir a mi biblioteca**, elige un archivo de Descargas, Música, otra carpeta de la tablet o una aplicación que ofrezca audio. También puedes elegir B-Music Studio al compartir un audio desde otra app. Una copia se guarda en `Music/B-Music Studio/Importadas`. **Abrir canción** la deja lista en el reproductor.
 
 En el reproductor, **Practicar → Más opciones → Exportar pista o fragmento → Pista de audio original** abre el selector de Android para guardar una copia en su formato de origen. **Canción con velocidad y tono actuales · WAV** procesa la canción completa desde MP3 o WAV PCM de 16 bits y guarda el resultado en `Music/B-Music Studio`. Al terminar, **Compartir** abre el selector de Android. Puedes conservar ambas versiones.
 
@@ -199,7 +201,7 @@ El incremento incluye decodificación MP3 y DSP. En la PC el mismo motor transfo
 
 ## Transferencia de biblioteca
 
-En **Biblioteca → Importar / exportar → Transferir biblioteca entre dispositivos**, elige **Enviar por Wi-Fi** en el origen. En el destino abre **Recibir por Wi-Fi**, escribe la dirección con el puerto e introduce los ocho dígitos. También puedes abrir la dirección en un navegador, introducir el código y guardar el ZIP. Se necesita una red local de confianza que permita la comunicación entre equipos. El envío usa HTTP local sin cifrar y termina con la primera descarga completa, al cerrarlo o después de diez minutos sin iniciar la descarga.
+En **Biblioteca → Importar / exportar → Pasar mi biblioteca a otro equipo**, elige **Enviar por Wi-Fi** en el origen. En el destino abre **Recibir por Wi-Fi**, escribe la dirección con el puerto e introduce los ocho dígitos. También puedes abrir la dirección en un navegador, introducir el código y guardar el ZIP. Se necesita una red local de confianza que permita la comunicación entre equipos. El envío usa HTTP local sin cifrar y termina con la primera descarga completa, al cerrarlo o después de diez minutos sin iniciar la descarga.
 
 **Enviar por Bluetooth** guarda un ZIP en la ubicación elegida y abre el servicio de intercambio de archivos del sistema cuando está disponible. En el destino usa **Importar ZIP recibido**. El mismo archivo sirve para el intercambio manual.
 

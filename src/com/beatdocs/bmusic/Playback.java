@@ -47,22 +47,49 @@ final class Playback implements Engine.Listener {
     }
     public int beatVolume(){return beat.volume();}
     public int beatTempo(){return beat.map==null?beat.bpm:beat.map.tempoAt(engine.repeatAB?engine.a:engine.pos());}
-    void open(Track t,boolean startPlaying){
+    private LastRehearsal restoring;
+    private boolean loading;
+    private final Runnable checkpoint=new Runnable(){public void run(){
+        if(!engine.playing)return;
+        remember();
+        h.postDelayed(this,15000);
+    }};
+    void remember(){
+        if(loading)return;
+        LastRehearsal.save(prefs,engine);
+        if(screen!=null && screen.desk.resumeRehearsal.getVisibility()==android.view.View.VISIBLE)screen.showLast();
+    }
+    void open(Track t,boolean startPlaying){open(t,startPlaying,null);}
+    void open(Track t,boolean startPlaying,LastRehearsal last){
+        restoring=last;
+        loading=true;
         beat.load(t);
-        engine.open(t,prefs.getInt("A"+t.key,0),prefs.getInt("B"+t.key,0),startPlaying);
+        engine.open(t,last==null?prefs.getInt("A"+t.key,0):last.a,last==null?prefs.getInt("B"+t.key,0):last.b,startPlaying);
         if(screen!=null)screen.displayTrack(t);
         if(announced&&!startPlaying)changed();
     }
     public void ready(){
         String key=engine.track.key;
-        engine.setTransform(prefs.getInt("speed"+key,100),prefs.getInt("tone"+key,0),prefs.getInt("fine"+key,0));
+        LastRehearsal last=restoring;
+        engine.setTransform(last==null?prefs.getInt("speed"+key,100):last.speed,
+            last==null?prefs.getInt("tone"+key,0):last.tone,last==null?prefs.getInt("fine"+key,0):last.fine);
         if(engine.eq!=null)try{
             if(!new EqProfiles(prefs,engine.track).restore(engine.eq))EqualizerPanel.restore(engine.eq,prefs);
         }catch(RuntimeException unavailable){}
+        if(last!=null){
+            engine.countBeforeLoop=last.countIn;
+            engine.repeatAB=last.repeat && engine.b>engine.a;
+            engine.seek(last.section?engine.a:last.position);
+        }
+        restoring=null;
+        loading=false;
         if(screen!=null)screen.ready();
     }
-    public void clockChanged(){beat.resync();scheduleLoop();}
+    public void clockChanged(){beat.resync();scheduleLoop();if(!engine.playing && !engine.seeking)remember();}
     public void changed(){
+        remember();
+        h.removeCallbacks(checkpoint);
+        if(engine.playing)h.postDelayed(checkpoint,15000);
         beat.refresh();
         scheduleLoop();
         if(screen!=null)screen.changed();
