@@ -3,15 +3,18 @@
 #include <memory>
 #include <vector>
 #include "signalsmith-stretch.h"
+#include "voiced-envelope.h"
 
 namespace {
 constexpr int chunk = 512;
 struct Pitch {
     signalsmith::stretch::SignalsmithStretch<float> dsp;
-    int channels;
+    int channels, sampleRate;
+    bool descending;
+    VoicedEnvelope envelope;
     jshort packed[chunk * 4 * 2];
     float in[2][chunk], out[2][chunk * 4];
-    Pitch(int hz, int ch, double shift) : channels(ch) {
+    Pitch(int hz, int ch, double shift) : channels(ch), sampleRate(hz), descending(shift<0), envelope(hz) {
         dsp.presetDefault(ch, hz);
         dsp.setTransposeSemitones(float(shift));
         // Keep the broad vocal resonances in place in mixed musical material.
@@ -36,6 +39,18 @@ Java_com_beatdocs_bmusic_NaturalPitch_render(JNIEnv *env, jclass, jlong handle, 
     env->GetShortArrayRegion(input, offset, frames*p.channels, p.packed);
     for (int i=0;i<frames;++i) for (int c=0;c<p.channels;++c)
         p.in[c][i] = p.packed[i*p.channels+c]*(1.f/32768);
+    if (p.descending) {
+        int lane = 0;
+        if (p.channels == 2) {
+            float left = 0, right = 0;
+            for (int i=0; i<frames; ++i) {
+                left += p.in[0][i]*p.in[0][i];
+                right += p.in[1][i]*p.in[1][i];
+            }
+            if (right > 4*left) lane = 1;
+        }
+        p.dsp.setFormantBase(p.envelope.update(p.in[lane],frames)/p.sampleRate);
+    }
     p.dsp.process(p.in, frames, p.out, count);
     for (int i=0;i<count;++i) for (int c=0;c<p.channels;++c) {
         float v = std::max(-32768.f, std::min(32767.f,p.out[c][i]*32768));

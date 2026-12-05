@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="76" android:versionName="0.74">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="77" android:versionName="0.75">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>

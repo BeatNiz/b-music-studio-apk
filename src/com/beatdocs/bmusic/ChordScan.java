@@ -50,7 +50,9 @@ final class ChordScan extends NativeAudio {
         tuning=mass>5 && Math.hypot(x,y)>.65*mass?Math.atan2(y,x)/(2*Math.PI):0;
         in.seek(0);
     }
-    private String classify(short[] pcm){
+    private boolean clearChange;
+    private String classify(short[] pcm,String current){
+        clearChange=false;
         double peak=spectrum(pcm);if(peak==0)return "";
         Arrays.fill(chroma,0);Arrays.fill(bass,0);
         double fundamental=0,independentPeak=0;
@@ -81,17 +83,19 @@ final class ChordScan extends NativeAudio {
         }
         if(independentPeak<.10)return "";
         double total=0;for(double v:chroma)total+=v;
-        String winner="";double best=0;
+        String winner="";double best=0,currentScore=0;
         for(int i=0;i<12;i++){
             double root=chroma[i],fifth=chroma[(i+7)%12],major=chroma[(i+4)%12],minor=chroma[(i+3)%12];
             double third=Math.max(major,minor);
             if(root<.10*total||fifth<.065*total||total<.01)continue;
             boolean open=third<.12*(root+fifth);
             double score=root+.90*fifth+(open?0:third)+.22*bass[i]-.65*Math.min(major,minor);
-            if((root+fifth+third)/total>=.55 && score>best){
-                best=score;winner=notes[i]+(open?"5":major>=minor?"":"m");
-            }
+            if((root+fifth+third)/total<.55)continue;
+            String chord=notes[i]+(open?"5":major>=minor?"":"m");
+            if(chord.equals(current))currentScore=score;
+            if(score>best){best=score;winner=chord;}
         }
+        clearChange=best>currentScore*1.08;
         return winner;
     }
     TreeMap<Integer,String> scan()throws Exception{
@@ -102,7 +106,7 @@ final class ChordScan extends NativeAudio {
             run(engine,dir,"libffmpeg.so",Arrays.asList("-nostdin","-v","error","-protocol_whitelist","file,pipe","-i",source.getPath(),"-map","0:a:0","-vn","-ac","2","-ar","11025","-f","s16le",pcm.getPath()));
             TreeMap<Integer,String> out=new TreeMap<>();
             short[] frame=new short[N];byte[] bytes=new byte[N*4];String last="",candidate="";
-            int count=0,start=0,previousPercent=-1;long offset=0;
+            int count=0,clearVotes=0,start=0,previousPercent=-1;long offset=0;
             try(RandomAccessFile in=new RandomAccessFile(pcm,"r")){
                 estimateTuning(in);
                 int wanted=N;
@@ -114,13 +118,17 @@ final class ChordScan extends NativeAudio {
                     double side=StereoFold.sideWeight(bytes,samples);
                     for(int j=0;j<samples;j++)frame[first+j]=StereoFold.mono(bytes,j*4,side);
                     Arrays.fill(frame,first+samples,N,(short)0);
-                    String found=classify(frame);
+                    String found=classify(frame,last);
                     // A Hann window votes mostly with its center; the boundary is
                     // between the last vote for the old chord and the first new one.
                     int at=offset==0?0:(int)((offset+(N-HOP)/2)*1000/RATE);
-                    if(!found.equals(candidate)){candidate=found;count=0;start=at;}
+                    if(!found.equals(candidate)){candidate=found;count=0;clearVotes=0;start=at;}
                     count++;
-                    if(count>=(found.isEmpty()?10:4)&&!found.equals(last)){
+                    if(clearChange)clearVotes++;
+                    // Closely related chords may trade places on a percussion accent.
+                    // Keep the original onset when a marginal change persists.
+                    int required=found.isEmpty()?10:clearVotes>=2?4:8;
+                    if(count>=required&&!found.equals(last)){
                         out.put(start,found.isEmpty()?"N.C.":found);last=found;
                     }
                     int percent=(int)(in.getFilePointer()*100/in.length());
