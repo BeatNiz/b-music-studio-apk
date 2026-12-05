@@ -12,7 +12,7 @@ import java.net.*;
 final class LibraryTransfer {
     private static final String TITLE="Transferir biblioteca";
     static void menu(Studio ui){
-        String[] choices={"Enviar por Wi-Fi","Recibir por Wi-Fi","Enviar por Bluetooth…","Importar ZIP recibido…","Exportar un ZIP…"};
+        String[] choices={"Enviar por Wi-Fi","Recibir por Wi-Fi","Enviar por Bluetooth…","Importar ZIP recibido…","Exportar un ZIP…","Cuenta y dispositivos · sincronizar o proyectar"};
         ui.skin.dialog().setTitle(TITLE).setItems(choices,(dialog,i)->{
             switch(i){
                 case 0: send(ui);break;
@@ -21,7 +21,8 @@ final class LibraryTransfer {
                     .setNegativeButton("Cancelar",null).setPositiveButton("Guardar y compartir",(d,n)->LibraryBackup.pick(ui,LibraryBackup.BLUETOOTH)).show();break;
                 case 3: ui.skin.dialog().setTitle("Importar biblioteca").setMessage("Se combinarán las pistas y listas con tu biblioteca. Las pistas distintas con el mismo nombre se guardan por separado.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Elegir ZIP",(d,n)->LibraryBackup.pick(ui,LibraryBackup.RESTORE)).show();break;
-                default: LibraryBackup.pick(ui,LibraryBackup.FULL);
+                case 4: LibraryBackup.pick(ui,LibraryBackup.FULL);break;
+                default: AccountRoom.open(ui);
             }
         }).setNegativeButton("Cerrar",null).show();
     }

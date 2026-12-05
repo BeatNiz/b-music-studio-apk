@@ -126,6 +126,7 @@ public final class Studio extends Activity {
     }
     protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
+        if(request==AccountRoom.REQUEST){queue=new QueuePanel(this);browser.scan();return;}
         if(LibraryBackup.handles(request)){if(result==RESULT_OK&&data!=null&&data.getData()!=null)LibraryBackup.selected(this,request,data.getData());return;}
         if(request==Karaoke.READ_LYRICS || request==Karaoke.WRITE_LYRICS){
             karaoke.documentResult(request,result==RESULT_OK && data!=null?data.getData():null);return;

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="69" android:versionName="0.67">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.beatdocs.bmusic" android:versionCode="70" android:versionName="0.68">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -15,6 +15,7 @@
  <service android:name=".AudioWork" android:foregroundServiceType="dataSync|mediaProcessing" android:exported="false"/>
  <service android:name=".PlayerService" android:foregroundServiceType="mediaPlayback" android:exported="false"/>
  <receiver android:name=".MediaKeys" android:exported="false"><intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter></receiver>
+ <activity android:name="com.beatdocs.bmusic.AccountRoom" android:exported="false" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"/>
  <activity android:name=".MidiStudio" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
  <activity android:name=".SongpartsBrowser" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
  <activity android:name=".VideoStage" android:exported="false" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"/>

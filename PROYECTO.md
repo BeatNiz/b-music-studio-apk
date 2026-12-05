@@ -1,4 +1,4 @@
-# B-Music Studio 0.67
+# B-Music Studio 0.68
 
 Aplicación local para practicar, escuchar y mezclar en Android. El dispositivo de referencia es la Lenovo TB336FU con Android 16. Esta edición requiere Android 11 o posterior. El instalador vigente está en `entrega/B-Music Studio.apk`. La aplicación conserva el repertorio y los puntos A–B de la versión anterior al actualizar con la misma firma.
 
@@ -204,3 +204,12 @@ En **Biblioteca → Importar / exportar → Transferir biblioteca entre disposit
 **Enviar por Bluetooth** guarda un ZIP en la ubicación elegida y abre el servicio de intercambio de archivos del sistema cuando está disponible. En el destino usa **Importar ZIP recibido**. El mismo archivo sirve para el intercambio manual.
 
 El ZIP de formato 2 lleva las pistas gestionadas por BMS, los MIDI activos, los videos de karaoke, las letras y gráficos asociados, las listas, los ajustes de práctica por pista y la curva de ecualización asociada. La pista de muestra está integrada en la aplicación. La papelera queda fuera. Al importar se verifica el SHA-256 de cada archivo, se conservan los archivos diferentes que compartan nombre y se vuelven a enlazar las listas a la biblioteca local. BMS 0.67 también lee los respaldos de formato 1.
+
+## Cuenta local y proyección
+
+En **Ajustes → Cuenta y dispositivos**, crea la cuenta en el primer equipo. En el segundo, elige **Vincular a una cuenta** e introduce la clave privada de seis grupos. Se guarda en el almacenamiento privado excluido del respaldo de Android. Puedes volver a consultarla desde el equipo vinculado.
+
+Conecta ambos equipos a la misma red. En el origen, elige **Usar como emisor** y selecciona el modo. En el destino, abre **Usar como receptor** y selecciona el nombre del emisor. BMS descubre el servicio por DNS-SD y autentica la sesión cifrada usando la clave compartida. La disponibilidad depende de que la red permita descubrimiento multicast y comunicación entre sus clientes.
+
+- **Transferir biblioteca con archivos** combina el respaldo portátil con la biblioteca del destino. Al terminar, el destino conserva el contenido para usarlo desconectado.
+- **Proyectar biblioteca y controlar reproducción** muestra las pistas, los MIDI, los videos y las listas del emisor mientras la sesión está abierta. El receptor lee los tramos necesarios y reproduce allí. Ambos equipos tienen selección de pista, pausa, reanudación y desplazamiento. El receptor también puede ampliar la imagen de los videos. Finaliza la sesión para retirar la biblioteca proyectada.

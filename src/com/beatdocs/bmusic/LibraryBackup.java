@@ -67,7 +67,7 @@ final class LibraryBackup {
         long length=file.length(),modified=file.lastModified();
         try(InputStream in=new FileInputStream(file)){if(transfer(in,zip,length,h)!=length||file.lastModified()!=modified)throw new IOException("El archivo cambió durante la copia.");}zip.closeEntry();return hex(h.digest());
     }
-    static void writeLibrary(Studio ui,File archive,boolean full)throws Exception{
+    static void writeLibrary(Context ui,File archive,boolean full)throws Exception{
         List<Track> tracks=new ArrayList<>(Track.scan(ui));
         tracks.add(Track.demo());
         tracks.addAll(KaraokeFiles.companions(ui));
@@ -77,7 +77,7 @@ final class LibraryBackup {
                 Track video=new Track(file.getName(),"Video de karaoke",Uri.fromFile(file));video.video=true;tracks.add(video);
             }
         }
-        write(ui,archive,tracks,ui.prefs.getAll(),full);
+        write(ui,archive,tracks,ui.getSharedPreferences("practice",0).getAll(),full);
     }
     static void write(Context ctx,File archive,List<Track> tracks,Map<String,?> prefs,boolean audio)throws Exception{
         JSONObject manifest=new JSONObject();JSONArray rows=new JSONArray();manifest.put("bmsBackup",2).put("tracks",rows);
@@ -146,7 +146,7 @@ final class LibraryBackup {
         }
         edit.remove("backup.pending."+t.reference).apply();
     }
-    static String restore(Context ctx,File archive)throws Exception{
+    static synchronized String restore(Context ctx,File archive)throws Exception{
         SharedPreferences prefs=ctx.getSharedPreferences("practice",0);
         File stage=Files.createTempDirectory(ctx.getCacheDir().toPath(),"restaurar-").toFile();
         try(ZipFile zip=new ZipFile(archive)){
