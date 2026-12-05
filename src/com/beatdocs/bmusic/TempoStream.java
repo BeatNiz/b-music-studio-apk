@@ -20,6 +20,7 @@ final class TempoStream implements Runnable {
     volatile int position;
     AudioTrack out;
     Sonic sonic;
+    NaturalPitch pitch;
     int rate, channels, capacity, emptyEvents;
     long submitted;
     volatile boolean started;
@@ -88,8 +89,11 @@ final class TempoStream implements Runnable {
         if(out.getState()!=AudioTrack.STATE_INITIALIZED)throw new IOException("Salida PCM no disponible");
         }
         if(phrase!=null)phrase.configure(this);
-        sonic=new Sonic(hz,ch);sonic.setSpeed(percent/100f);
-        sonic.setPitch((float)Math.pow(2.0,(semitones+cents/100.0)/12.0));
+        if(semitones!=0 || cents!=0){
+            pitch=new NaturalPitch(hz,ch,percent,semitones+cents/100.0,this::deliver);
+        }else{
+            sonic=new Sonic(hz,ch);sonic.setSpeed(percent/100f);
+        }
         output=new short[2048*ch];
     }
     synchronized int audiblePosition(){
@@ -107,15 +111,25 @@ final class TempoStream implements Runnable {
         if(pacer!=null)pacer.yieldIfNeeded();
         int frames;
         while(!cancelled && (frames=sonic.readShortFromStream(output,2048))>0){
-            if(analysis!=null){analysis.accept(output,frames,channels,rate);submitted+=frames;continue;}
-            if(exporting){
-                if(equalizer!=null)equalizer.apply(output,frames*channels);
-                WaveFile.encode(output,frames*channels,encoded);
-                writer.write(encoded,frames*channels*2); submitted+=frames;position=(int)(submitted*1000L*percent/(rate*100L));continue;
-            }
-            int skip=phrase==null?0:phrase.append(output,frames);
-            writePcm(output,skip,frames*channels-skip);
+            deliver(output,frames);
         }
+    }
+    private void deliver(short[] pcm,int frames)throws IOException{
+        if(analysis!=null){analysis.accept(pcm,frames,channels,rate);submitted+=frames;return;}
+        if(exporting){
+            if(equalizer!=null)equalizer.apply(pcm,frames*channels);
+            WaveFile.encode(pcm,frames*channels,encoded);
+            writer.write(encoded,frames*channels*2);submitted+=frames;
+            position=(int)(submitted*1000L*percent/(rate*100L));return;
+        }
+        int skip=phrase==null?0:phrase.append(pcm,frames);
+        writePcm(pcm,skip,frames*channels-skip);
+    }
+    private void transform(short[] pcm,int frames)throws IOException{
+        if(pitch!=null){
+            if(pacer!=null)pacer.yieldIfNeeded();
+            pitch.write(pcm,frames);
+        }else{sonic.writeShortToStream(pcm,frames);drain();}
     }
     void writePcm(short[] data,int offset,int count)throws IOException{
         if(started){
@@ -142,11 +156,12 @@ final class TempoStream implements Runnable {
     }
     private short[] decoded = new short[0];
     private void acceptBytes(byte[] bytes,int frames) throws IOException {
-        if(detector==null){sonic.writeBytesToStream(bytes,acceptFrames(frames)*channels*2);drain();return;}
+        if(detector==null && pitch==null){sonic.writeBytesToStream(bytes,acceptFrames(frames)*channels*2);drain();return;}
         int size=frames*channels;
         if(decoded.length<size)decoded=new short[size];
         for(int i=0;i<size;i++)decoded[i]=(short)((bytes[i*2]&255)|(bytes[i*2+1]<<8));
-        detector.accept(decoded,frames,channels,rate);
+        if(detector!=null)detector.accept(decoded,frames,channels,rate);
+        else transform(decoded,acceptFrames(frames));
     }
     void mp3(InputStream input) throws Exception {
         Bitstream bits=new Bitstream(input); Decoder decoder=new Decoder();double elapsed=0;
@@ -162,7 +177,7 @@ final class TempoStream implements Runnable {
                     short[] samples=pcm.getBuffer();
                     if(skip>0)System.arraycopy(samples,skip*channels,samples,0,(count-skip)*channels);
                     if(detector!=null)detector.accept(samples,count-skip,channels,rate);
-                    else {sonic.writeShortToStream(samples,acceptFrames(count-skip));drain();}
+                    else transform(samples,acceptFrames(count-skip));
                 }
             }
             elapsed=next;bits.closeFrame();
@@ -225,8 +240,8 @@ final class TempoStream implements Runnable {
                 }
             }
             else if(!cancelled){
-                if(sonic==null)throw new IOException("El tempo requiere MP3 o WAV PCM de 16 bits");
-                sonic.flushStream();drain();
+                if(pitch==null && sonic==null)throw new IOException("El tempo requiere MP3 o WAV PCM de 16 bits");
+                if(pitch!=null)pitch.finish();else{sonic.flushStream();drain();}
                 if(analysis!=null){analysis.tracker.finish();}
                 else if(exporting){if(!cancelled){writer.finish();savedFile=writer.target;}}
                 else if(phrase!=null){if(!cancelled)phrase.repeat(this);}
@@ -235,6 +250,7 @@ final class TempoStream implements Runnable {
             }
         }catch(Exception ex){failure="Tempo no disponible: "+ex.getMessage();Log.w("BMusic","tempo",ex);}
         finally{
+            if(pitch!=null)pitch.close();
             if(phrase!=null)try{phrase.close();}catch(IOException ignored){}
             if(writer!=null)try{writer.close();}catch(IOException ignored){}
             synchronized(this){if(out!=null){if(started)out.pause();out.flush();out.release();out=null;}}

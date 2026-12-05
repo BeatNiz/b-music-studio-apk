@@ -31,14 +31,15 @@ final class ChordScan extends NativeAudio {
         return (k+.5*(a-c)/(a-2*b+c))*RATE/N;
     }
     private void estimateTuning(RandomAccessFile in)throws IOException{
-        short[] frame=new short[N];byte[] bytes=new byte[N*2];
-        long span=in.length()/2-N;
-        int frames=(int)Math.min(48,in.length()/(2*N));
+        short[] frame=new short[N];byte[] bytes=new byte[N*4];
+        long span=in.length()/4-N;
+        int frames=(int)Math.min(48,in.length()/(4*N));
         double x=0,y=0,mass=0;
         for(int i=0;i<frames;i++){
             AndroidAudioEngine.check();
-            in.seek(2*(span*i/Math.max(1,frames-1)));in.readFully(bytes);
-            for(int j=0;j<N;j++)frame[j]=(short)((bytes[j*2]&255)|(bytes[j*2+1]<<8));
+            in.seek(4*(span*i/Math.max(1,frames-1)));in.readFully(bytes);
+            double side=StereoFold.sideWeight(bytes,N);
+            for(int j=0;j<N;j++)frame[j]=StereoFold.mono(bytes,j*4,side);
             double peak=spectrum(frame);if(peak==0)continue;
             for(int k=35;k<400;k++){
                 double v=mag[k];if(v<peak*.22||v<=mag[k-1]||v<mag[k+1])continue;
@@ -98,19 +99,20 @@ final class ChordScan extends NativeAudio {
         try{
             File source=new File(dir,"source"),pcm=new File(dir,"mono.pcm");
             stageTrack(source);
-            run(engine,dir,"libffmpeg.so",Arrays.asList("-nostdin","-v","error","-protocol_whitelist","file,pipe","-i",source.getPath(),"-map","0:a:0","-vn","-ac","1","-ar","11025","-f","s16le",pcm.getPath()));
+            run(engine,dir,"libffmpeg.so",Arrays.asList("-nostdin","-v","error","-protocol_whitelist","file,pipe","-i",source.getPath(),"-map","0:a:0","-vn","-ac","2","-ar","11025","-f","s16le",pcm.getPath()));
             TreeMap<Integer,String> out=new TreeMap<>();
-            short[] frame=new short[N];byte[] bytes=new byte[N*2];String last="",candidate="";
+            short[] frame=new short[N];byte[] bytes=new byte[N*4];String last="",candidate="";
             int count=0,start=0,previousPercent=-1;long offset=0;
             try(RandomAccessFile in=new RandomAccessFile(pcm,"r")){
                 estimateTuning(in);
                 int wanted=N;
                 while(in.getFilePointer()<in.length()){
-                    AndroidAudioEngine.check();int samples=(int)Math.min(wanted,(in.length()-in.getFilePointer())/2);
-                    if(samples==0)break;in.readFully(bytes,0,samples*2);
+                    AndroidAudioEngine.check();int samples=(int)Math.min(wanted,(in.length()-in.getFilePointer())/4);
+                    if(samples==0)break;in.readFully(bytes,0,samples*4);
                     if(wanted==HOP)System.arraycopy(frame,HOP,frame,0,N-HOP);
                     int first=N-wanted;
-                    for(int j=0;j<samples;j++)frame[first+j]=(short)((bytes[j*2]&255)|(bytes[j*2+1]<<8));
+                    double side=StereoFold.sideWeight(bytes,samples);
+                    for(int j=0;j<samples;j++)frame[first+j]=StereoFold.mono(bytes,j*4,side);
                     Arrays.fill(frame,first+samples,N,(short)0);
                     String found=classify(frame);
                     // A Hann window votes mostly with its center; the boundary is

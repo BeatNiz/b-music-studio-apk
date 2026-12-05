@@ -47,10 +47,11 @@ final class NeuralBeats implements PlatformAudio.Sink {
     }
     public boolean active(){return !job.cancelled;}
     public void block(byte[] pcm,int frames,int rate,int channels)throws Exception{
+        double side=channels==2?StereoFold.sideWeight(pcm,frames):0;
         for(int f=0;f<frames && active();f++){
             int i=f*channels*2;
             int mono=(short)((pcm[i]&255)|(pcm[i+1]<<8));
-            if(channels==2)mono=(mono+(short)((pcm[i+2]&255)|(pcm[i+3]<<8)))/2;
+            if(channels==2)mono=StereoFold.mono(pcm,i,side);
             int remaining=RATE;
             while(remaining>0){
                 int step=Math.min(remaining,rate-clock);
@@ -79,6 +80,8 @@ final class NeuralBeats implements PlatformAudio.Sink {
         if(model==null){
             env=OrtEnvironment.getEnvironment();
             try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
+                // The graph optimizer uses unaligned native reads on 32-bit ARM.
+                if(!android.os.Process.is64Bit())options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT);
                 options.setIntraOpNumThreads(2);options.setInterOpNumThreads(1);
                 options.setCPUArenaAllocator(false);options.setMemoryPatternOptimization(false);
                 model=open(job.context,"beat_this_small0",options);

@@ -34,11 +34,14 @@ final class LocalSeparator {
         int clipped=Math.min(32767,Math.max(-32768,value));bytes[at]=(byte)clipped;bytes[at+1]=(byte)(clipped>>8);
     }
 
-    private void analyse(RandomAccessFile pcm,long first,long total) throws IOException{
+    private boolean analyse(RandomAccessFile pcm,long first,long total) throws IOException{
         Arrays.fill(input,(byte)0);
         long from=Math.max(0,first),to=Math.min(total,first+input.length/4);
         pcm.seek(from*4);
         pcm.readFully(input,(int)((from-first)*4),(int)((to-from)*4));
+        boolean silent=true;
+        for(byte value:input)if(value!=0){silent=false;break;}
+        if(silent)return false;
         magnitudes.clear();
         for(int frame=0;frame<FRAMES;frame++){
             for(int c=0;c<2;c++){
@@ -49,7 +52,7 @@ final class LocalSeparator {
                 for(int k=0;k<BINS;k++)magnitudes.put((float)Math.sqrt(r[k]*r[k]+im[k]*im[k]));
             }
         }
-        magnitudes.rewind();
+        magnitudes.rewind();return true;
     }
     private void synthesise(int count,byte[] bytes){
         for(float[] channel:output)Arrays.fill(channel,0,count,0f);
@@ -80,6 +83,8 @@ final class LocalSeparator {
             byte[] block=new byte[65536];int n;while((n=in.read(block))!=-1)out.write(block,0,n);model=out.toByteArray();
         }
         try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
+            // The graph optimizer uses unaligned native reads on 32-bit ARM.
+            if(!android.os.Process.is64Bit())options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT);
             options.setIntraOpNumThreads(2);options.setInterOpNumThreads(1);
             try(OrtSession session=env.createSession(model,options);
                 OnnxTensor x=OnnxTensor.createTensor(env,magnitudes,SHAPE);
@@ -96,7 +101,10 @@ final class LocalSeparator {
                     int percent=(int)(pos*100/total);
                     if(percent!=lastPercent){progress.accept(percent);lastPercent=percent;}
                     if(stem.getUsableSpace()<32L*1024*1024)throw new IOException("Falta espacio en la tablet.");
-                    analyse(raw,pos-CONTEXT*HOP-N/2,total);
+                    if(!analyse(raw,pos-CONTEXT*HOP-N/2,total)){
+                        int count=(int)Math.min(CORE,total-pos)*4;
+                        Arrays.fill(bytes,0,count,(byte)0);out.write(bytes,0,count);continue;
+                    }
                     try(OrtSession.Result result=session.run(feeds,outputs)){
                         int count=(int)Math.min(CORE,total-pos);
                         synthesise(count,bytes);out.write(bytes,0,count*4);
