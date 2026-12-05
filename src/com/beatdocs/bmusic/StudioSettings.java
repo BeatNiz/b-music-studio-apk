@@ -119,6 +119,7 @@ final class StudioSettings {
         layout.action(panel,"Configuración avanzada",()->advanced(draft,scales));
         panel=layout.section(layout.right,"Dispositivos",R.drawable.ic_queue);
         layout.action(panel,"Cuenta y dispositivos",()->AccountRoom.open(ui));
+        layout.action(panel,"Tutorial de vinculación",()->AccountRoom.openGuide(ui));
         panel=layout.section(layout.right,"Tutorial",R.drawable.media_play);
         layout.action(panel,"Continuar o elegir un tema",()->{
             save.run();preview.dismissWithoutAdvancingGuide();ui.tutorial.menu();

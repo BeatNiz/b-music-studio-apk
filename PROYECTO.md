@@ -1,4 +1,4 @@
-# B-Music Studio 0.68
+# B-Music Studio 0.69
 
 Aplicación local para practicar, escuchar y mezclar en Android. El dispositivo de referencia es la Lenovo TB336FU con Android 16. Esta edición requiere Android 11 o posterior. El instalador vigente está en `entrega/B-Music Studio.apk`. La aplicación conserva el repertorio y los puntos A–B de la versión anterior al actualizar con la misma firma.
 
@@ -213,3 +213,5 @@ Conecta ambos equipos a la misma red. En el origen, elige **Usar como emisor** y
 
 - **Transferir biblioteca con archivos** combina el respaldo portátil con la biblioteca del destino. Al terminar, el destino conserva el contenido para usarlo desconectado.
 - **Proyectar biblioteca y controlar reproducción** muestra las pistas, los MIDI, los videos y las listas del emisor mientras la sesión está abierta. El receptor lee los tramos necesarios y reproduce allí. Ambos equipos tienen selección de pista, pausa, reanudación y desplazamiento. El receptor también puede ampliar la imagen de los videos. Finaliza la sesión para retirar la biblioteca proyectada.
+
+El **Tutorial de vinculación** está disponible en Ajustes y en Cuenta y dispositivos. Ábrelo en ambos equipos para crear o vincular la cuenta y comprobar la conexión local. Puedes repetirlo y elegir después si quieres transferir archivos o proyectar.

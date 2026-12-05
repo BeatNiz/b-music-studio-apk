@@ -12,6 +12,8 @@ import org.json.*;
 
 public final class AccountRoom extends Activity implements AccountSession.Events,AccountDiscovery.Events {
     static final int REQUEST=726;
+    static void openGuide(Studio ui){ui.startActivityForResult(new Intent(ui,AccountRoom.class).putExtra("linkGuide",true),REQUEST);}
+    private final LinkGuide guide=new LinkGuide(this);
     static void open(Studio ui){ui.startActivityForResult(new Intent(ui,AccountRoom.class),REQUEST);}
     private LocalAccount account;private AccountDiscovery discovery;private AccountSession session;
     private RoomPlayback player;private LinearLayout root,body,peers;private TextView notice,title,clock;
@@ -23,16 +25,19 @@ public final class AccountRoom extends Activity implements AccountSession.Events
         dark=getSharedPreferences("practice",0).getBoolean(StudioSettings.DARK,false);
         setTheme(dark?R.style.StudioNight:R.style.StudioTheme);super.onCreate(saved);
         try{account=LocalAccount.load(this);}catch(Exception e){Toast.makeText(this,"Vuelve a vincular tu cuenta local.",Toast.LENGTH_LONG).show();}
-        home();
+        if(saved!=null)guide.restore(saved.getInt("linkGuideStep"));
+        else if(getIntent().getBooleanExtra("linkGuide",false))guide.start();
+        else home();
     }
-    private TextView text(LinearLayout parent,String value,int size){
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("linkGuideStep",guide.step);}
+    TextView text(LinearLayout parent,String value,int size){
         TextView label=new TextView(this);label.setText(value);label.setTextSize(size);label.setTextColor(dark?0xfff3e9d8:0xff30271c);
         label.setPadding(0,dp(3),0,dp(3));parent.addView(label);return label;
     }
-    private Button button(LinearLayout parent,String name,Runnable action){
+    Button button(LinearLayout parent,String name,Runnable action){
         Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setOnClickListener(v->action.run());parent.addView(b,new LinearLayout.LayoutParams(parent.getOrientation()==1?-1:-2,-2));return b;
     }
-    private void page(String heading,boolean scroll){
+    void page(String heading,boolean scroll){
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(10),dp(18),dp(10));root.setBackgroundColor(dark?0xff201e1b:0xfffaf5ed);
         setContentView(root);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets i=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(dp(18)+i.left,dp(10)+i.top,dp(18)+i.right,dp(10)+i.bottom);return w;});
@@ -40,7 +45,10 @@ public final class AccountRoom extends Activity implements AccountSession.Events
         body=new LinearLayout(this);body.setOrientation(1);
         if(scroll){ScrollView box=new ScrollView(this);box.addView(body);root.addView(box,new LinearLayout.LayoutParams(-1,0,1));}else root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
     }
-    private void home(){
+    LinearLayout content(){return body;}
+    LocalAccount identity(){return account;}
+    void home(){
+        guide.reset();
         inRoom=false;page("Cuenta y dispositivos",true);
         if(account==null){
             text(body,"Crea una cuenta en tu primer equipo. En los demás, usa su clave para que BMS pueda encontrarlos en la red local.",16);
@@ -52,28 +60,31 @@ public final class AccountRoom extends Activity implements AccountSession.Events
             button(body,"Desvincular este equipo",()->new AlertDialog.Builder(this).setTitle("Desvincular este equipo").setMessage("Podrás vincularlo de nuevo con la clave de la cuenta. Tu biblioteca se conserva.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Desvincular",(d,i)->{LocalAccount.forget(this);account=null;home();}).show());
         }
+        button(body,"Tutorial de vinculación",guide::start);
         button(body,"Volver a BMS",this::finish);
     }
     private EditText input(String hint,String value){EditText field=new EditText(this);field.setSingleLine();field.setHint(hint);field.setText(value);body.addView(field);return field;}
-    private void form(boolean join){
+    void form(boolean join){
         page(join?"Vincular equipo":"Crear cuenta local",true);
+        if(guide.active())guide.formHint(join);
         text(body,"Nombre de la cuenta",15);EditText name=input("Ej. Mi estudio","");
         text(body,"Nombre de este equipo",15);EditText device=input("Ej. Pantalla de la sala",Build.MODEL);
         EditText key=null;if(join){text(body,"Clave del primer equipo",15);key=input("Seis grupos de cuatro caracteres","");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);}
         final EditText field=key;
         button(body,join?"Vincular":"Crear",()->{try{
             LocalAccount updated=LocalAccount.create(name.getText().toString(),device.getText().toString(),join?field.getText().toString():LocalAccount.newKey());
-            updated.save(this);account=updated;home();if(!join)showKey();
+            updated.save(this);account=updated;
+            if(guide.active())guide.credentials();else{home();if(!join)showKey();}
         }catch(Exception e){if(field!=null)field.setError(e.getMessage());else Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});
-        button(body,"Cancelar",this::home);
+        button(body,"Cancelar",()->{if(guide.active())guide.credentials();else home();});
     }
-    private void showKey(){
+    void showKey(){
         TextView content=new TextView(this);content.setPadding(dp(20),dp(10),dp(20),dp(10));content.setTextIsSelectable(true);content.setTextSize(19);
         content.setText("En el otro equipo, abre «Vincular a una cuenta» e introduce esta clave privada.\n\n"+account.grouped());
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Vincular otro equipo").setView(content).setPositiveButton("Listo",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);dialog.show();
     }
-    private void chooseMode(){
+    void chooseMode(){
         page("Enviar biblioteca",true);
         button(body,"Transferir biblioteca con archivos",()->host("copy"));text(body,"Añade las pistas, listas y ajustes al otro equipo para usarlos por su cuenta.",15);
         button(body,"Proyectar biblioteca y controlar reproducción",()->host("cast"));text(body,"Elige la pista desde cualquiera de los dos equipos. Se reproduce en el receptor mientras ambos siguen conectados.",15);
@@ -83,25 +94,30 @@ public final class AccountRoom extends Activity implements AccountSession.Events
         inRoom=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);page(heading,true);notice=text(body,line,16);
         peers=new LinearLayout(this);peers.setOrientation(1);body.addView(peers);button(body,"Cancelar sesión",this::leave);
     }
-    private void host(String mode){
-        waiting("Este equipo es el emisor","Preparando la biblioteca…");session=new AccountSession(this,account,mode,true,this);session.host();
+    void host(String mode){
+        waiting(guide.active()?"Tutorial · comprobar la vinculación":"Este equipo es el emisor",guide.active()?"Preparando la comprobación…":"Preparando la biblioteca…");session=new AccountSession(this,account,mode,true,this);session.host();
     }
-    private void search(){
-        waiting("Este equipo es el receptor","Buscando emisores de tu cuenta. En el otro equipo, selecciona «Usar como emisor».");
-        try{AccountDiscovery.NetworkRoute.get(this,null);discovery=new AccountDiscovery(this,account,this);discovery.discover();}catch(Exception e){failed(e.getMessage());}
+    void search(){
+        waiting(guide.active()?"Tutorial · buscar el primer equipo":"Este equipo es el receptor",guide.active()?"En la guía del otro equipo, pulsa «Anunciar este equipo». Aquí aparecerá su nombre.":"Buscando emisores de tu cuenta. En el otro equipo, selecciona «Usar como emisor».");
+        try{AccountDiscovery.NetworkRoute.get(this,null);discovery=new AccountDiscovery(this,account,this);discovery.discover(guide.active());}catch(Exception e){failed(e.getMessage());}
     }
     public void peers(List<AccountDiscovery.Peer> list){
         if(session!=null||!inRoom)return;peers.removeAllViews();
-        for(AccountDiscovery.Peer p:list)button(peers,p.name+"  ·  "+("copy".equals(p.mode)?"Importar biblioteca":"Ver proyección"),()->{
+        for(AccountDiscovery.Peer p:list)button(peers,p.name+"  ·  "+("check".equals(p.mode)?"Comprobar vinculación":"copy".equals(p.mode)?"Importar biblioteca":"Ver proyección"),()->{
             discovery.close();discovery=null;peers.removeAllViews();notice.setText("Conectando con "+p.name+"…");
             session=new AccountSession(this,account,p.mode,false,this);session.join(p);
         });
+    }
+    public void verified(AccountSession s,String device){
+        if(s!=session||!guide.active())return;
+        stopRoom();guide.success(device);
     }
     public void failed(String reason){done(reason);}
     public void advertised(AccountSession s,int port,String pin,String room){
         if(session!=s)return;
         try{discovery=new AccountDiscovery(this,account,this);discovery.advertise(port,s.mode,pin,room);
-            notice.setText("En el otro equipo, elige «Usar como receptor» y selecciona «"+account.device+"».");}
+            if(guide.active())notice.setText("En el tutorial del segundo equipo, pulsa «Buscar el primer equipo» y selecciona «"+account.device+"».");
+            else notice.setText("En el otro equipo, elige «Usar como receptor» y selecciona «"+account.device+"».");}
         catch(Exception e){done(e.getMessage());}
     }
     public void status(AccountSession s,String value){if(s==session)notice.setText(value);}
@@ -190,12 +206,12 @@ public final class AccountRoom extends Activity implements AccountSession.Events
         if(s.sender){if("state".equals(op))state(msg);}else if(player!=null&&Arrays.asList("select","pause","play","seek").contains(op))player.command(op,v);
     }
     public void result(AccountSession s,String text){if(s==session)done(text);}
-    private void done(String text){leave();if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle("Cuenta y dispositivos").setMessage(text).setPositiveButton("Listo",null).show();}
+    private void done(String text){if(guide.active()){stopRoom();guide.retry(text);return;}leave();if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle("Cuenta y dispositivos").setMessage(text).setPositiveButton("Listo",null).show();}
     private void stopRoom(){
         if(discovery!=null){discovery.close();discovery=null;}if(session!=null){session.close();session=null;}
         if(player!=null){player.close();player=null;}tracks=null;inRoom=false;dragging=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
-    private void leave(){stopRoom();home();}
-    @Override public void onBackPressed(){if(inRoom){leave();return;}super.onBackPressed();}
-    @Override protected void onDestroy(){stopRoom();super.onDestroy();}
+    private void leave(){stopRoom();if(guide.active())guide.roles();else home();}
+    @Override public void onBackPressed(){if(inRoom){leave();return;}if(guide.active()){guide.back();return;}super.onBackPressed();}
+    @Override protected void onDestroy(){guide.reset();stopRoom();super.onDestroy();}
 }

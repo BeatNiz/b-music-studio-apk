@@ -39,7 +39,7 @@ final class AccountDiscovery implements Closeable {
     private final Map<String,Peer> peers=new LinkedHashMap<>();
     private final ArrayDeque<NsdServiceInfo> pending=new ArrayDeque<>();
     private final Set<String> present=new HashSet<>();
-    private boolean closed,resolving;private NsdManager.DiscoveryListener search;private NsdManager.RegistrationListener registration;
+    private boolean checking,closed,resolving;private NsdManager.DiscoveryListener search;private NsdManager.RegistrationListener registration;
     AccountDiscovery(Context ctx,LocalAccount account,Events events){this.ctx=ctx;this.account=account;this.events=events;nsd=ctx.getSystemService(NsdManager.class);}
     private static String signature(LocalAccount a,String id,String session,String mode,String pin,String label)throws Exception{
         return AccountWire.mac(a.key,"room1|"+id+"|"+session+"|"+mode+"|"+pin+"|"+label);
@@ -57,7 +57,9 @@ final class AccountDiscovery implements Closeable {
         };
         nsd.registerService(info,NsdManager.PROTOCOL_DNS_SD,registration);
     }
-    void discover(){
+    void discover(){discover(false);}
+    void discover(boolean checking){
+        this.checking=checking;
         search=new NsdManager.DiscoveryListener(){
             public void onDiscoveryStarted(String t){}public void onDiscoveryStopped(String t){}
             public void onStartDiscoveryFailed(String t,int e){problem("Android no pudo buscar emisores. Vuelve a intentarlo.");}
@@ -80,7 +82,7 @@ final class AccountDiscovery implements Closeable {
                     String id=value(found,"id"),session=value(found,"room"),mode=value(found,"mode"),pin=value(found,"cert"),label=value(found,"label");
                     InetAddress host=found.getHost();
                     if(android.os.Build.VERSION.SDK_INT>=34)for(InetAddress address:found.getHostAddresses())if(address instanceof Inet4Address){host=address;break;}
-                    if(present.contains(s.getServiceName())&&!account.id.equals(id)&&("copy".equals(mode)||"cast".equals(mode))&&host instanceof Inet4Address&&found.getPort()>0&&
+                    if(present.contains(s.getServiceName())&&!account.id.equals(id)&&(checking?"check".equals(mode):("copy".equals(mode)||"cast".equals(mode)))&&host instanceof Inet4Address&&found.getPort()>0&&
                         AccountWire.equal(value(found,"proof"),signature(account,id,session,mode,pin,label))){
                         NetworkRoute.get(ctx,host);
                         peers.put(s.getServiceName(),new Peer(label,mode,pin,session,new InetSocketAddress(host,found.getPort())));notifyPeers();

@@ -11,6 +11,7 @@ import org.json.*;
 
 final class AccountSession implements Closeable {
     interface Events{
+        void verified(AccountSession session,String device);
         void advertised(AccountSession s,int port,String pin,String room);
         void projection(AccountSession s,JSONArray tracks,JSONObject lists);
         void message(AccountSession s,JSONObject msg);
@@ -55,7 +56,7 @@ final class AccountSession implements Closeable {
                 AccountWire.Identity identity=new AccountWire.Identity();
                 if(mode.equals("copy")){
                     zip=archive(ctx,"salida-");LibraryBackup.writeLibrary(ctx,zip,true);
-                }else catalog=new ProjectedLibrary(ctx);
+                }else if("cast".equals(mode))catalog=new ProjectedLibrary(ctx);
                 final File archive=zip;
                 try(SSLServerSocket server=(SSLServerSocket)identity.factory.createServerSocket()){
                     server.bind(new InetSocketAddress(route.address.getAddress(),0));listener=server;synchronized(this){if(closed)return;}
@@ -88,6 +89,11 @@ final class AccountSession implements Closeable {
         }
         try{
             w.out.writeUTF(mode);w.out.flush();
+            if("check".equals(mode)){
+                if(!"confirmed".equals(w.in.readUTF()))throw new IOException("Falta la confirmación del otro equipo.");
+                w.out.writeUTF("confirmed");w.out.flush();
+                post(()->ui.verified(this,name));return;
+            }
             if("copy".equals(mode)){
                 post(()->ui.status(this,"Enviando biblioteca a "+name+"…"));w.out.writeLong(archive.length());
                 try(InputStream in=new FileInputStream(archive)){LibraryBackup.transfer(in,w.out,archive.length(),null);}w.out.flush();
@@ -107,6 +113,11 @@ final class AccountSession implements Closeable {
                 control=w;w.out.writeUTF("join");w.out.writeUTF(account.device);w.out.flush();String response=w.in.readUTF();
                 if("busy".equals(response))throw new IOException("Este emisor ya está conectado con otro equipo.");
                 if(!mode.equals(response))throw new IOException("El modo del emisor ha cambiado.");
+                if("check".equals(mode)){
+                    w.out.writeUTF("confirmed");w.out.flush();
+                    if(!"confirmed".equals(w.in.readUTF()))throw new IOException("El emisor no confirmó la vinculación.");
+                    post(()->ui.verified(this,selected.name));return;
+                }
                 if("copy".equals(mode)){
                     long bytes=w.in.readLong();File dir=ctx.getCacheDir();
                     if(bytes<1||bytes>dir.getUsableSpace()-16777216L)throw new IOException("Espacio insuficiente para recibir la biblioteca.");
